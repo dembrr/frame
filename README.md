@@ -25,8 +25,8 @@ Frame starts in the menu bar without a Dock icon. Select Settings… to open the
 
 ## Status
 
-FRAME-01 accepted on 2026-12-11. Debug and Release builds succeeded on the owner's MacBook Air M4 (Xcode 27.2, Swift 6.4.2, Swift 6 language mode). The owner confirmed all ten manual Foundation checks. No capture functionality is implemented yet.
+FRAME-01 accepted on 2026-12-11. Debug and Release builds succeeded on the owner's MacBook Air M4 (Xcode 27.2, Swift 6.4.2, Swift 6 language mode). The owner confirmed all ten manual Foundation checks. FRAME-02 capture feasibility candidate is available in the development branch. Use Capture Screen in the menu bar. See [validation checklist](docs/FRAME-02-validation.md) for pending physical-device checks.
 
 The authoritative product requirements are SPEC.md. See ROADMAP.md for stage gates.
 
-No external runtime dependencies, network services or additional permissions.
+No external runtime dependencies or network services. Screen recording permission is requested when Capture Screen is selected.

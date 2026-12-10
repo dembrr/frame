@@ -3,9 +3,11 @@ import AppKit
 @MainActor
 final class AppCoordinator {
     private let settings = SettingsWindowController()
-    private lazy var menuBar = MenuBarController { [weak self] in
-        self?.showSettings()
-    }
+    private let capture = CaptureCoordinator()
+    private lazy var menuBar = MenuBarController(
+        onSettings: { [weak self] in self?.showSettings() },
+        onCapture: { [weak self] in self?.capture.captureScreen() }
+    )
 
     func start() {
         menuBar.install()
