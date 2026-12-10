@@ -1,0 +1,76 @@
+# Frame roadmap
+
+Implementation and owner acceptance are separate gates. SPEC.md section 25 is authoritative.
+
+| Stage | Status |
+| --- | --- |
+| FRAME-01 — Foundation | Candidate; build and owner acceptance pending |
+| FRAME-02 — Capture and Spaces Feasibility | Pending |
+| FRAME-03 — Global Shortcuts and Capture Modes | Pending |
+| FRAME-04 — Editor Foundation | Pending |
+| FRAME-05 — Clipboard and Export | Pending |
+| FRAME-06 — Crop Tool | Pending |
+| FRAME-07 — Pen, Eraser and History | Pending |
+| FRAME-08 — Settings and Background Experience | Pending |
+| FRAME-09 — Quality and Release | Pending |
+
+## Acceptance gates
+
+### FRAME-01 — Foundation
+- Project builds and app launches.
+- Menu bar icon appears; Dock icon does not.
+- Settings opens; app quits correctly.
+- Closing Settings leaves the app running; repeated opens reuse the same window.
+- Original SPEC.md must be present before acceptance.
+
+### FRAME-02 — Capture and Spaces Feasibility
+- Screenshot is displayed in the editor.
+- No continuous capture stream.
+- No unwanted Spaces switch on normal desktops.
+- Fullscreen behavior is tested and documented.
+- Technical limitations are discovered before full UI development.
+
+### FRAME-03 — Global Shortcuts and Capture Modes
+- All three capture modes work.
+- Area selection does not dim the screen.
+- Selection border and size indicator do not appear in the screenshot.
+- Mouse release completes area capture.
+- Window capture preserves system-supported decoration and transparency.
+- Escape cancels capture.
+
+### FRAME-04 — Editor Foundation
+- Each screenshot opens independently without closing previous windows.
+- Zoom preserves original resolution.
+- Closing one window does not affect others.
+- Closed-window resources are released.
+
+### FRAME-05 — Clipboard and Export
+- Screenshot is immediately available in clipboard.
+- Copy copies and closes; Save writes PNG, updates clipboard and closes.
+- Existing files are never overwritten.
+- Errors do not close the editor.
+
+### FRAME-06 — Crop Tool
+- Crop works at any zoom with exact output dimensions.
+- Repeated crop and undo work.
+- PNG and clipboard contain cropped image.
+
+### FRAME-07 — Pen, Eraser and History
+- Drawing is smooth and precise.
+- Eraser affects annotations only.
+- Undo and redo work.
+- Crop does not distort strokes.
+- Copy and Save render visually identical output.
+
+### FRAME-08 — Settings and Background Experience
+- Preferences survive restart.
+- Hiding the menu bar icon does not disable shortcuts.
+- Reopening Frame.app opens Settings.
+- Login launch uses the system API.
+- No duplicate app instances.
+
+### FRAME-09 — Quality and Release
+- All required features work.
+- No known critical defects.
+- Stable daily use without unnecessary background load.
+- Standalone Release Frame.app is produced.
