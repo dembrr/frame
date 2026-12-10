@@ -25,8 +25,8 @@ Frame starts in the menu bar without a Dock icon. Select Settings… to open the
 
 ## Status
 
-FRAME-01 implementation candidate. macOS compilation and runtime checks are pending on the owner's Mac. No capture functionality is implemented yet.
+FRAME-01 accepted on 2026-12-11. Debug and Release builds succeeded on the owner's MacBook Air M4 (Xcode 27.2, Swift 6.4.2, Swift 6 language mode). The owner confirmed all ten manual Foundation checks. No capture functionality is implemented yet.
 
-The authoritative product requirements are SPEC.md (provided by the owner; exact source must be added before acceptance). See ROADMAP.md for stage gates.
+The authoritative product requirements are SPEC.md. See ROADMAP.md for stage gates.
 
 No external runtime dependencies, network services or additional permissions.
