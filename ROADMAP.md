@@ -4,7 +4,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 
 | Stage | Status |
 | --- | --- |
-| FRAME-01 — Foundation | Candidate; build and owner acceptance pending |
+| FRAME-01 — Foundation | Accepted (2026-12-11) |
 | FRAME-02 — Capture and Spaces Feasibility | Pending |
 | FRAME-03 — Global Shortcuts and Capture Modes | Pending |
 | FRAME-04 — Editor Foundation | Pending |
@@ -21,7 +21,9 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 - Menu bar icon appears; Dock icon does not.
 - Settings opens; app quits correctly.
 - Closing Settings leaves the app running; repeated opens reuse the same window.
-- Original SPEC.md must be present before acceptance.
+- Original SPEC.md is present (commit 81f03d8).
+
+Acceptance record (2026-12-11): Debug and Release builds succeeded on the owner's Apple Silicon Mac. Owner confirmed menu bar icon, no Dock icon, no startup window, Settings opening and version 0.1.0, window reuse, continued background operation after Settings closes, reopening Settings, Quit Frame, and no permission prompts. Implementation commit: 84bf9d3. Source review confirmed Swift 6, macOS 26 deployment target, bundle ID and stage scope. Local ad-hoc signing is for development only; distribution signing is deferred to release. No automated unit tests were needed for this UI-only stage.
 
 ### FRAME-02 — Capture and Spaces Feasibility
 - Screenshot is displayed in the editor.
