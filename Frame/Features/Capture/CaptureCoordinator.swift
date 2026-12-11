@@ -35,7 +35,7 @@ final class CaptureCoordinator {
         }
         isCapturing = true
 
-        Task { @MainActor in
+        Task { @MainActor [self] in
             guard permissions.ensureScreenCaptureAccess() else {
                 isCapturing = false
                 permissions.explainScreenCapturePermission()
@@ -70,8 +70,14 @@ final class CaptureCoordinator {
         defer { isCapturing = false }
         do {
             let image = try await operation()
-            guard let screen = DisplayLocator.screen(for: displayID) else { throw CaptureFailure.displayUnavailable }
-            preview.present(image, on: screen)
+            let copied = ScreenshotClipboard.copy(image)
+            if copied {
+                logger.info("Screenshot copied to clipboard")
+            } else {
+                logger.error("Automatic clipboard copy failed")
+            }
+            guard let screen = DisplayLocator.screen(for: displayID) ?? NSScreen.main else { throw CaptureFailure.displayUnavailable }
+            preview.present(image, on: screen, autoCopySucceeded: copied)
             logger.info("Captured image: \(image.width) x \(image.height) pixels")
         } catch {
             let nsError = error as NSError
