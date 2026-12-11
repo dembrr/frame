@@ -48,6 +48,8 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
                 defer: false
             )
             newPanel.title = "Frame — Capture Preview"
+            newPanel.isOpaque = false
+            newPanel.backgroundColor = .clear
             newPanel.isReleasedWhenClosed = false
             newPanel.delegate = self
             newPanel.level = .floating
@@ -115,6 +117,11 @@ private struct CapturePreviewView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    Color.clear
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+                        .allowsHitTesting(false)
+                }
             Text("\(image.width) × \(image.height) px")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -122,5 +129,24 @@ private struct CapturePreviewView: View {
         }
         .padding(12)
         .frame(minWidth: 240, minHeight: 160)
+        .background {
+            PreviewBackdrop()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
+}
+
+// The translucent window backing samples the actual desktop, not the screenshot.
+// System materials respect the appearance and accessibility settings of macOS.
+private struct PreviewBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
