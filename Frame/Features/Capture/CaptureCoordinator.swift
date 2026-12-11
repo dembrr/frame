@@ -7,37 +7,62 @@ final class CaptureCoordinator {
     private let permissions = PermissionManager()
     private let service = CaptureService()
     private let preview = CapturePreviewController()
+    private let selection = RegionSelectionController()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Frame", category: "Capture")
     private var isCapturing = false
 
-    func captureScreen() {
+    func capture(_ mode: CaptureMode) {
         guard !isCapturing else { return }
-        guard let displayID = DisplayLocator.underCursor() else {
+        // Resolve the target before any UI activation, permission prompt or await.
+        let displayID = mode == .screen ? DisplayLocator.underCursor() : nil
+        let window = mode == .window ? ActiveWindowResolver.resolve() : nil
+        if mode == .screen, displayID == nil {
             showError(CaptureFailure.displayUnavailable.localizedDescription)
+            return
+        }
+        if mode == .window, window == nil {
+            showError(CaptureFailure.activeWindowUnavailable.localizedDescription)
             return
         }
         isCapturing = true
 
-        // Defer work until the menu action has returned; no timed delay.
         Task { @MainActor in
-            defer { isCapturing = false }
             guard permissions.ensureScreenCaptureAccess() else {
+                isCapturing = false
                 permissions.explainScreenCapturePermission()
                 return
             }
-            do {
-                let image = try await service.captureDisplay(displayID)
-                guard let screen = DisplayLocator.screen(for: displayID) else {
-                    throw CaptureFailure.displayUnavailable
+            switch mode {
+            case .screen:
+                guard let displayID else { isCapturing = false; return }
+                await complete(on: displayID) { try await self.service.captureDisplay(displayID) }
+            case .window:
+                guard let window else { isCapturing = false; return }
+                await complete(on: window.displayID) { try await self.service.captureWindow(window) }
+            case .area:
+                selection.select { [weak self] region in
+                    guard let self else { return }
+                    guard let region else { self.isCapturing = false; return }
+                    Task { @MainActor in
+                        await self.complete(on: region.displayID) { try await self.service.captureRegion(region) }
+                    }
                 }
-                preview.present(image, on: screen)
-                logger.info("Captured display \(displayID): \(image.width) x \(image.height) pixels")
-            } catch {
-                let nsError = error as NSError
-                logger.error("Capture failed: \(nsError.domain, privacy: .public) / \(nsError.code)")
-                showError((error as? CaptureFailure)?.localizedDescription
-                          ?? "Screen capture failed. Check screen recording permission and try again.")
             }
+        }
+    }
+
+    private func complete(on displayID: CGDirectDisplayID, operation: () async throws -> CGImage) async {
+        defer { isCapturing = false }
+        do {
+            let image = try await operation()
+            guard let screen = DisplayLocator.screen(for: displayID) else { throw CaptureFailure.displayUnavailable }
+            preview.present(image, on: screen)
+            logger.info("Captured image: \(image.width) x \(image.height) pixels")
+        } catch {
+            let nsError = error as NSError
+            logger.error("Capture failed: \(nsError.domain, privacy: .public) / \(nsError.code)")
+            showError((error as? CaptureFailure)?.localizedDescription
+                      ?? "Screen capture failed. Check screen recording permission and try again.")
         }
     }
 

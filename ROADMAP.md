@@ -6,7 +6,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | --- | --- |
 | FRAME-01 — Foundation | Accepted (2026-12-11) |
 | FRAME-02 — Capture and Spaces Feasibility | Accepted (2026-12-11) |
-| FRAME-03 — Global Shortcuts and Capture Modes | Pending |
+| FRAME-03 — Global Shortcuts and Capture Modes | Candidate; build and owner acceptance pending |
 | FRAME-04 — Editor Foundation | Pending |
 | FRAME-05 — Clipboard and Export | Pending |
 | FRAME-06 — Crop Tool | Pending |
@@ -34,6 +34,7 @@ See [FRAME-02 validation](docs/FRAME-02-validation.md) for implementation and ow
 - Technical limitations are discovered before full UI development.
 
 ### FRAME-03 — Global Shortcuts and Capture Modes
+See [validation instructions](docs/FRAME-03-validation.md).
 - All three capture modes work.
 - Area selection does not dim the screen.
 - Selection border and size indicator do not appear in the screenshot.
