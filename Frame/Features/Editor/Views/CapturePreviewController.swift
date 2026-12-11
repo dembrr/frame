@@ -120,6 +120,8 @@ private struct CapturePreviewView: View {
             Image(decorative: image, scale: 1)
                 .resizable()
                 .scaledToFit()
+                .shadow(color: .black.opacity(0.28), radius: 12, x: 0, y: 5)
+                .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("\(image.width) × \(image.height) px")
                 .font(.caption.monospacedDigit())
