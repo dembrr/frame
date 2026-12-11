@@ -37,7 +37,10 @@ final class RegionSelectionController: NSObject {
                                        backing: .buffered, defer: false, screen: screen)
             panel.setFrame(screen.frame, display: false)
             panel.isOpaque = false
-            panel.backgroundColor = NSColor.white.withAlphaComponent(0.01)
+            // Disable AppKit ordering animations and retain the smallest nonzero
+            // 8-bit alpha for reliable mouse hit-testing on the selection surface.
+            panel.animationBehavior = .none
+            panel.backgroundColor = NSColor.white.withAlphaComponent(1.0 / 255.0)
             panel.ignoresMouseEvents = false
             panel.isMovable = false
             panel.isMovableByWindowBackground = false
