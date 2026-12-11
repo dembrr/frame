@@ -123,7 +123,7 @@ private struct CapturePreviewView: View {
                 .scaledToFit()
                 // Window captures already carry their native shadow in the image.
                 // Never stack a second shadow over their alpha channel.
-                .shadow(color: .black.opacity(hasNativeWindowShadow ? 0 : 0.40), radius: 12, x: 0, y: 5)
+                .shadow(color: .black.opacity(hasNativeWindowShadow ? 0 : 0.75), radius: 12, x: 0, y: 5)
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("\(image.width) × \(image.height) px")
