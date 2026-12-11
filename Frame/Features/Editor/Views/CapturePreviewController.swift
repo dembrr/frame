@@ -48,8 +48,11 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
                 defer: false
             )
             newPanel.title = "Frame — Capture Preview"
-            newPanel.isOpaque = false
-            newPanel.backgroundColor = .clear
+            // Keep native title-bar chrome; translucency belongs to the content view only.
+            newPanel.titlebarAppearsTransparent = false
+            newPanel.styleMask.remove(.fullSizeContentView)
+            newPanel.backgroundColor = .windowBackgroundColor
+            newPanel.isOpaque = true
             newPanel.isReleasedWhenClosed = false
             newPanel.delegate = self
             newPanel.level = .floating
@@ -131,7 +134,6 @@ private struct CapturePreviewView: View {
         .frame(minWidth: 240, minHeight: 160)
         .background {
             PreviewBackdrop()
-                .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
     }
@@ -142,7 +144,7 @@ private struct CapturePreviewView: View {
 private struct PreviewBackdrop: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .popover
+        view.material = .underWindowBackground
         view.blendingMode = .behindWindow
         view.state = .active
         return view
