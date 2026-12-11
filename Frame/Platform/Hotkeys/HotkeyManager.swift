@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import OSLog
 
 enum CaptureMode: UInt32, CaseIterable, Sendable {
     case screen = 1, area, window
@@ -26,6 +27,7 @@ enum CaptureMode: UInt32, CaseIterable, Sendable {
 @MainActor
 final class HotkeyManager {
     private static let signature: OSType = 0x4672616D // Fram
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Frame", category: "Hotkeys")
     private var handler: EventHandlerRef?
     private var registrations: [CaptureMode: EventHotKeyRef] = [:]
     private let action: (CaptureMode) -> Void
@@ -55,7 +57,10 @@ final class HotkeyManager {
                 return OSStatus(noErr)
             }
         }, 1, &eventType, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        guard status == noErr else { return [] }
+        guard status == noErr else {
+            logger.error("Hotkey handler installation failed: \(status)")
+            return []
+        }
 
         for mode in CaptureMode.allCases {
             var reference: EventHotKeyRef?
@@ -65,6 +70,9 @@ final class HotkeyManager {
                                              UInt32(kEventHotKeyExclusive), &reference)
             if result == noErr, let reference {
                 registrations[mode] = reference
+                logger.info("Registered \(mode.shortcutLabel, privacy: .public)")
+            } else {
+                logger.error("Registration failed for \(mode.shortcutLabel, privacy: .public): \(result)")
             }
         }
         return Set(registrations.keys)
