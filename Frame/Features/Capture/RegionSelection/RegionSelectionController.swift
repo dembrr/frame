@@ -19,6 +19,7 @@ final class RegionSelectionController: NSObject {
     private var panels: [SelectionPanel] = []
     private var completion: ((SelectedRegion?) -> Void)?
     private var started = false
+    private var cursorPushed = false
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Frame", category: "RegionSelection")
 
     var isSelecting: Bool { completion != nil }
@@ -60,6 +61,7 @@ final class RegionSelectionController: NSObject {
                 // The display where the drag starts owns the entire selection.
                 for other in self.panels where other !== panel { other.orderOut(nil) }
                 panel.makeKey()
+                NSCursor.crosshair.set()
                 return true
             }
             view.onFinish = { [weak self] in self?.finish($0) }
@@ -74,12 +76,25 @@ final class RegionSelectionController: NSObject {
         for panel in panels {
             panel.displayIfNeeded()
             panel.orderFrontRegardless()
+            panel.contentView.map { panel.invalidateCursorRects(for: $0) }
         }
         let cursor = NSEvent.mouseLocation
         let key = panels.first(where: { $0.frame.contains(cursor) }) ?? panels.first
         key?.makeKeyAndOrderFront(nil)
         if let key, let view = key.contentView { key.makeFirstResponder(view) }
+        NSCursor.crosshair.push()
+        cursorPushed = true
         NSCursor.crosshair.set()
+        // AppKit may rebuild cursor rectangles after the panel becomes key.
+        // Reassert once on the next main-loop turn, even if the mouse is still.
+        DispatchQueue.main.async { [weak self, weak key] in
+            guard let self, let key, self.isSelecting,
+                  self.panels.contains(where: { $0 === key }) else { return }
+            if let view = key.contentView {
+                key.invalidateCursorRects(for: view)
+            }
+            NSCursor.crosshair.set()
+        }
         logger.info("Selection panels shown: \(self.panels.count); key: \(key?.isKeyWindow == true)")
     }
 
@@ -92,7 +107,10 @@ final class RegionSelectionController: NSObject {
         for panel in panels { panel.orderOut(nil); panel.close() }
         panels.removeAll()
         started = false
-        NSCursor.arrow.set()
+        if cursorPushed {
+            NSCursor.pop()
+            cursorPushed = false
+        }
         callback(selection)
     }
 }
@@ -121,7 +139,7 @@ private final class SelectionView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseEnteredAndExited],
+        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .enabledDuringMouseDrag],
                                   owner: self, userInfo: nil)
         addTrackingArea(area)
         tracking = area
@@ -136,16 +154,20 @@ private final class SelectionView: NSView {
 
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
     override func mouseEntered(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func flagsChanged(with event: NSEvent) { NSCursor.crosshair.set() }
 
     override func mouseDown(with event: NSEvent) {
         guard onStart?() == true else { return }
         window?.makeFirstResponder(self)
+        NSCursor.crosshair.set()
         start = convert(event.locationInWindow, from: nil)
         current = .null
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
+        NSCursor.crosshair.set()
         updateSelection(event)
     }
 
