@@ -7,14 +7,18 @@ import UniformTypeIdentifiers
 // Shared by automatic capture and the editor's Copy command. Never renders the UI.
 @MainActor
 enum ScreenshotClipboard {
-    static func copy(_ image: CGImage) -> Bool {
+    static func pngData(for image: CGImage) -> Data? {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return false }
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else { return false }
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
 
+    static func copy(_ image: CGImage, pngData: Data? = nil) -> Bool {
+        guard let data = pngData ?? Self.pngData(for: image) else { return false }
         let item = NSPasteboardItem()
-        guard item.setData(data as Data, forType: .png) else { return false }
+        guard item.setData(data, forType: .png) else { return false }
         // TIFF provides compatibility with AppKit consumers; PNG preserves alpha.
         let bitmap = NSBitmapImageRep(cgImage: image)
         if let tiff = bitmap.tiffRepresentation {
@@ -68,6 +72,12 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
                 guard ScreenshotClipboard.copy(image) else { return false }
                 window?.close()
                 return true
+            }, onSaved: { [weak window] url in
+                let destinationScreen = window?.screen ?? screen
+                window?.close()
+                if UserDefaults.standard.bool(forKey: FramePreferenceKeys.showSaveNotification) {
+                    ScreenshotSavedToast.show(url: url, on: destinationScreen)
+                }
             }).id(UUID())
         )
         let available = screen.visibleFrame
@@ -98,12 +108,18 @@ private struct CapturePreviewView: View {
     let autoCopySucceeded: Bool
     let hasNativeWindowShadow: Bool
     let onCopy: () -> Bool
+    let onSaved: (URL) -> Void
+    @AppStorage(FramePreferenceKeys.saveDirectory) private var savedPath = ""
     @State private var copyFailed = false
+    @State private var saveError: String?
+    @State private var writtenFile: URL?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 8) {
             HStack {
+                SaveFolderPicker()
+                    .frame(maxWidth: 220, alignment: .leading)
                 Spacer()
                 Button {
                     if !onCopy() { copyFailed = true }
@@ -112,6 +128,19 @@ private struct CapturePreviewView: View {
                 }
                 .keyboardShortcut("c", modifiers: .command)
                 .help("Copy screenshot and close (⌘C)")
+                Button {
+                    save()
+                } label: {
+                    Label("Save", systemImage: "square.and.arrow.down")
+                }
+                .keyboardShortcut("s", modifiers: .command)
+                .help("Save PNG, copy and close (⌘S)")
+            }
+            if let saveError {
+                Text(saveError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
             }
             if copyFailed || !autoCopySucceeded {
                 Text("Could not copy the screenshot. Try Copy again.")
@@ -147,6 +176,88 @@ private struct CapturePreviewView: View {
                 }
                 .allowsHitTesting(false)
             }
+        }
+    }
+
+    private func save() {
+        saveError = nil
+        let directory = ScreenshotFileWriter.directory(for: savedPath)
+        guard let png = ScreenshotClipboard.pngData(for: image) else {
+            saveError = "Could not encode the screenshot as PNG."
+            return
+        }
+        do {
+            // A retry after a clipboard failure must not duplicate an already saved file.
+            let url: URL
+            if let writtenFile,
+               writtenFile.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+               FileManager.default.fileExists(atPath: writtenFile.path) {
+                url = writtenFile
+            } else {
+                url = try ScreenshotFileWriter.writePNG(
+                    png, to: directory,
+                    createDefaultDirectory: directory.standardizedFileURL == ScreenshotFileWriter.defaultDirectory.standardizedFileURL
+                )
+                writtenFile = url
+            }
+            guard ScreenshotClipboard.copy(image, pngData: png) else {
+                saveError = "PNG saved as \(url.lastPathComponent), but clipboard copy failed. Try Save again."
+                return
+            }
+            onSaved(url)
+        } catch {
+            saveError = "Could not save to \(directory.path): \(error.localizedDescription)"
+        }
+    }
+}
+
+// No Notification Center permission and no focus stealing.
+@MainActor
+private enum ScreenshotSavedToast {
+    private static var panel: NSPanel?
+
+    static func show(url: URL, on screen: NSScreen) {
+        panel?.close()
+        let toast = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 84),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false
+        )
+        toast.isReleasedWhenClosed = false
+        toast.isOpaque = false
+        toast.backgroundColor = .clear
+        toast.hasShadow = true
+        toast.level = .floating
+        toast.hidesOnDeactivate = false
+        toast.ignoresMouseEvents = true
+        toast.collectionBehavior = [.moveToActiveSpace, .canJoinAllApplications]
+        toast.contentViewController = NSHostingController(rootView:
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Screenshot saved").font(.headline)
+                    Text(url.deletingLastPathComponent().path)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(width: 320, height: 84)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        )
+        let visible = screen.visibleFrame
+        toast.setFrameOrigin(NSPoint(x: visible.maxX - 336, y: visible.maxY - 100))
+        panel = toast
+        toast.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak toast] in
+            guard let toast, panel === toast else { return }
+            toast.close()
+            panel = nil
         }
     }
 }
