@@ -19,7 +19,7 @@ final class RegionSelectionController: NSObject {
     private var panels: [SelectionPanel] = []
     private var completion: ((SelectedRegion?) -> Void)?
     private var started = false
-    private var cursorPushed = false
+    private var previousApplication: NSRunningApplication?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Frame", category: "RegionSelection")
 
     var isSelecting: Bool { completion != nil }
@@ -30,6 +30,7 @@ final class RegionSelectionController: NSObject {
         guard self.completion == nil else { return }
         self.completion = completion
         started = false
+        previousApplication = NSWorkspace.shared.frontmostApplication
 
         for screen in NSScreen.screens {
             guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
@@ -73,6 +74,12 @@ final class RegionSelectionController: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged),
                                                name: NSApplication.didChangeScreenParametersNotification,
                                                object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionDidBecomeActive),
+                                               name: NSApplication.didBecomeActiveNotification,
+                                               object: NSApplication.shared)
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionDidResignActive),
+                                               name: NSApplication.didResignActiveNotification,
+                                               object: NSApplication.shared)
         for panel in panels {
             panel.displayIfNeeded()
             panel.orderFrontRegardless()
@@ -82,8 +89,9 @@ final class RegionSelectionController: NSObject {
         let key = panels.first(where: { $0.frame.contains(cursor) }) ?? panels.first
         key?.makeKeyAndOrderFront(nil)
         if let key, let view = key.contentView { key.makeFirstResponder(view) }
-        NSCursor.crosshair.push()
-        cursorPushed = true
+        // A background application's NSCursor.set may not change the displayed cursor.
+        // Only the transient selection takes activation; preview panels remain nonactivating.
+        if !NSApplication.shared.isActive { NSApplication.shared.activate() }
         NSCursor.crosshair.set()
         // AppKit may rebuild cursor rectangles after the panel becomes key.
         // Reassert once on the next main-loop turn, even if the mouse is still.
@@ -100,16 +108,40 @@ final class RegionSelectionController: NSObject {
 
     @objc private func displaysChanged() { finish(nil) }
 
+    @objc private func selectionDidBecomeActive() {
+        guard isSelecting else { return }
+        let cursor = NSEvent.mouseLocation
+        if let key = panels.first(where: { $0.isKeyWindow && $0.isVisible })
+            ?? panels.first(where: { $0.isVisible && $0.frame.contains(cursor) })
+            ?? panels.first(where: { $0.isVisible }) {
+            key.makeKeyAndOrderFront(nil)
+            if let view = key.contentView {
+                key.makeFirstResponder(view)
+                key.invalidateCursorRects(for: view)
+            }
+        }
+        NSCursor.crosshair.set()
+    }
+
+    @objc private func selectionDidResignActive() {
+        // Do not leave invisible selection panels intercepting input after an app switch.
+        finish(nil)
+    }
+
     private func finish(_ selection: SelectedRegion?) {
         guard let callback = completion else { return }
         completion = nil
+        let previous = previousApplication
+        previousApplication = nil
         NotificationCenter.default.removeObserver(self)
         for panel in panels { panel.orderOut(nil); panel.close() }
         panels.removeAll()
         started = false
-        if cursorPushed {
-            NSCursor.pop()
-            cursorPushed = false
+        NSCursor.arrow.set()
+        if NSApplication.shared.isActive, let previous,
+           previous.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+           !previous.isTerminated {
+            _ = previous.activate(options: [])
         }
         callback(selection)
     }
@@ -139,7 +171,7 @@ private final class SelectionView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .enabledDuringMouseDrag],
+        let area = NSTrackingArea(rect: .zero, options: [.activeInActiveApp, .inVisibleRect, .cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .enabledDuringMouseDrag],
                                   owner: self, userInfo: nil)
         addTrackingArea(area)
         tracking = area
