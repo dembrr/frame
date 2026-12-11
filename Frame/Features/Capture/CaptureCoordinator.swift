@@ -12,7 +12,16 @@ final class CaptureCoordinator {
     private var isCapturing = false
 
     func capture(_ mode: CaptureMode) {
-        guard !isCapturing else { return }
+        logger.info("Requested capture: \(mode.title, privacy: .public)")
+        if selection.isSelecting {
+            logger.info("Canceling previous region selection")
+            selection.cancel()
+            if mode == .area { return }
+        }
+        guard !isCapturing else {
+            logger.info("Capture ignored: another capture is in progress")
+            return
+        }
         // Resolve the target before any UI activation, permission prompt or await.
         let displayID = mode == .screen ? DisplayLocator.underCursor() : nil
         let window = mode == .window ? ActiveWindowResolver.resolve() : nil
@@ -40,9 +49,15 @@ final class CaptureCoordinator {
                 guard let window else { isCapturing = false; return }
                 await complete(on: window.displayID) { try await self.service.captureWindow(window) }
             case .area:
+                logger.info("Starting region selection")
                 selection.select { [weak self] region in
                     guard let self else { return }
-                    guard let region else { self.isCapturing = false; return }
+                    guard let region else {
+                        self.logger.info("Region selection canceled")
+                        self.isCapturing = false
+                        return
+                    }
+                    self.logger.info("Region selected: \(Int(region.pixelRect.width)) x \(Int(region.pixelRect.height))")
                     Task { @MainActor in
                         await self.complete(on: region.displayID) { try await self.service.captureRegion(region) }
                     }
@@ -60,9 +75,9 @@ final class CaptureCoordinator {
             logger.info("Captured image: \(image.width) x \(image.height) pixels")
         } catch {
             let nsError = error as NSError
-            logger.error("Capture failed: \(nsError.domain, privacy: .public) / \(nsError.code)")
+            logger.error("Capture failed: \(nsError.domain, privacy: .public) / \(nsError.code): \(nsError.localizedDescription, privacy: .public)")
             showError((error as? CaptureFailure)?.localizedDescription
-                      ?? "Screen capture failed. Check screen recording permission and try again.")
+                      ?? "Screen capture failed (\(nsError.domain), \(nsError.code)). \(nsError.localizedDescription)")
         }
     }
 
