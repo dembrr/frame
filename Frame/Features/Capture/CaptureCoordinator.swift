@@ -47,7 +47,7 @@ final class CaptureCoordinator {
                 await complete(on: displayID) { try await self.service.captureDisplay(displayID) }
             case .window:
                 guard let window else { isCapturing = false; return }
-                await complete(on: window.displayID) { try await self.service.captureWindow(window) }
+                await complete(on: window.displayID, hasNativeWindowShadow: true) { try await self.service.captureWindow(window) }
             case .area:
                 logger.info("Starting region selection")
                 selection.select { [weak self] region in
@@ -66,7 +66,7 @@ final class CaptureCoordinator {
         }
     }
 
-    private func complete(on displayID: CGDirectDisplayID, operation: () async throws -> CGImage) async {
+    private func complete(on displayID: CGDirectDisplayID, hasNativeWindowShadow: Bool = false, operation: () async throws -> CGImage) async {
         defer { isCapturing = false }
         do {
             let image = try await operation()
@@ -77,7 +77,7 @@ final class CaptureCoordinator {
                 logger.error("Automatic clipboard copy failed")
             }
             guard let screen = DisplayLocator.screen(for: displayID) ?? NSScreen.main else { throw CaptureFailure.displayUnavailable }
-            preview.present(image, on: screen, autoCopySucceeded: copied)
+            preview.present(image, on: screen, autoCopySucceeded: copied, hasNativeWindowShadow: hasNativeWindowShadow)
             logger.info("Captured image: \(image.width) x \(image.height) pixels")
         } catch {
             let nsError = error as NSError
