@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 enum ScreenshotClipboard {
     static func copy(_ image: CGImage) -> Bool {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return false }
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { return false }
 
