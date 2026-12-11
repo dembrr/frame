@@ -1,5 +1,30 @@
 import AppKit
 import SwiftUI
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+// Shared by automatic capture and the editor's Copy command. Never renders the UI.
+@MainActor
+enum ScreenshotClipboard {
+    static func copy(_ image: CGImage) -> Bool {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return false }
+
+        let item = NSPasteboardItem()
+        guard item.setData(data as Data, forType: .png) else { return false }
+        // TIFF provides compatibility with AppKit consumers; PNG preserves alpha.
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        if let tiff = bitmap.tiffRepresentation {
+            _ = item.setData(tiff, forType: .tiff)
+        }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([item])
+    }
+}
 
 // FRAME-02 feasibility panel. Independent editor sessions arrive in FRAME-04.
 @MainActor
@@ -11,7 +36,7 @@ private final class CapturePreviewPanel: NSPanel {
 final class CapturePreviewController: NSObject, NSWindowDelegate {
     private var panel: CapturePreviewPanel?
 
-    func present(_ image: CGImage, on screen: NSScreen) {
+    func present(_ image: CGImage, on screen: NSScreen, autoCopySucceeded: Bool = true) {
         let window: CapturePreviewPanel
         if let panel {
             window = panel
@@ -34,7 +59,11 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
         }
 
         window.contentViewController = NSHostingController(
-            rootView: CapturePreviewView(image: image)
+            rootView: CapturePreviewView(image: image, autoCopySucceeded: autoCopySucceeded, onCopy: { [weak window] in
+                guard ScreenshotClipboard.copy(image) else { return false }
+                window?.close()
+                return true
+            }).id(UUID())
         )
         let available = screen.visibleFrame
         let preferredContentSize = NSSize(width: 800, height: 520)
@@ -58,11 +87,30 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
     }
 }
 
+@MainActor
 private struct CapturePreviewView: View {
     let image: CGImage
+    let autoCopySucceeded: Bool
+    let onCopy: () -> Bool
+    @State private var copyFailed = false
 
     var body: some View {
         VStack(spacing: 8) {
+            HStack {
+                Spacer()
+                Button {
+                    if !onCopy() { copyFailed = true }
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .keyboardShortcut("c", modifiers: .command)
+                .help("Copy screenshot and close (⌘C)")
+            }
+            if copyFailed || !autoCopySucceeded {
+                Text("Could not copy the screenshot. Try Copy again.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
             Image(decorative: image, scale: 1)
                 .resizable()
                 .scaledToFit()
