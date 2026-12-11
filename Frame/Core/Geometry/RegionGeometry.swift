@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 enum RegionGeometry {
     // Input points use a top-left origin, as do CGImage crop coordinates.
