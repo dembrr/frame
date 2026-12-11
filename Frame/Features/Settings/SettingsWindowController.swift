@@ -5,20 +5,20 @@ import SwiftUI
 final class SettingsWindowController {
     private var window: NSWindow?
 
-    func present() {
+    func present(onMenuBarVisibilityChanged: @escaping (Bool) -> Void) {
         let target: NSWindow
         if let window {
             target = window
         } else {
             let created = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 380, height: 220),
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 260),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false
             )
             created.title = "Frame Settings"
             created.isReleasedWhenClosed = false
-            created.contentViewController = NSHostingController(rootView: SettingsView())
+            created.contentViewController = NSHostingController(rootView: SettingsView(onMenuBarVisibilityChanged: onMenuBarVisibilityChanged))
             created.center()
             window = created
             target = created
