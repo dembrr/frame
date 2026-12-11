@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import OSLog
 
 struct SelectedRegion: Sendable {
     let displayID: CGDirectDisplayID
@@ -18,6 +19,11 @@ final class RegionSelectionController: NSObject {
     private var panels: [SelectionPanel] = []
     private var completion: ((SelectedRegion?) -> Void)?
     private var started = false
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Frame", category: "RegionSelection")
+
+    var isSelecting: Bool { completion != nil }
+
+    func cancel() { finish(nil) }
 
     func select(completion: @escaping (SelectedRegion?) -> Void) {
         guard self.completion == nil else { return }
@@ -31,12 +37,15 @@ final class RegionSelectionController: NSObject {
                                        backing: .buffered, defer: false, screen: screen)
             panel.setFrame(screen.frame, display: false)
             panel.isOpaque = false
-            panel.backgroundColor = .clear
+            panel.backgroundColor = NSColor.white.withAlphaComponent(0.01)
+            panel.ignoresMouseEvents = false
+            panel.isMovable = false
+            panel.isMovableByWindowBackground = false
             panel.hasShadow = false
             panel.isReleasedWhenClosed = false
             panel.hidesOnDeactivate = false
             panel.becomesKeyOnlyIfNeeded = false
-            panel.level = .screenSaver
+            panel.level = .popUpMenu
             panel.collectionBehavior = [.moveToActiveSpace, .canJoinAllApplications]
             panel.acceptsMouseMovedEvents = true
             let view = SelectionView(frame: CGRect(origin: .zero, size: screen.frame.size),
@@ -44,6 +53,7 @@ final class RegionSelectionController: NSObject {
             view.onStart = { [weak self, weak panel] in
                 guard let self, let panel, !self.started else { return false }
                 self.started = true
+                self.logger.info("Region mouse-down received")
                 // The display where the drag starts owns the entire selection.
                 for other in self.panels where other !== panel { other.orderOut(nil) }
                 panel.makeKey()
@@ -58,12 +68,16 @@ final class RegionSelectionController: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged),
                                                name: NSApplication.didChangeScreenParametersNotification,
                                                object: nil)
-        for panel in panels { panel.orderFrontRegardless() }
+        for panel in panels {
+            panel.displayIfNeeded()
+            panel.orderFrontRegardless()
+        }
         let cursor = NSEvent.mouseLocation
         let key = panels.first(where: { $0.frame.contains(cursor) }) ?? panels.first
-        key?.makeKey()
+        key?.makeKeyAndOrderFront(nil)
         if let key, let view = key.contentView { key.makeFirstResponder(view) }
         NSCursor.crosshair.set()
+        logger.info("Selection panels shown: \(self.panels.count); key: \(key?.isKeyWindow == true)")
     }
 
     @objc private func displaysChanged() { finish(nil) }
@@ -110,6 +124,13 @@ private final class SelectionView: NSView {
         tracking = area
     }
 
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .crosshair)
+    }
+
+    override func rightMouseDown(with event: NSEvent) { onFinish?(nil) }
+
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
     override func mouseEntered(with event: NSEvent) { NSCursor.crosshair.set() }
 
@@ -152,10 +173,7 @@ private final class SelectionView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        // A near-transparent input surface is needed for hit-testing on
-        // transparent AppKit windows; no intentional screen dimming.
-        NSColor.white.withAlphaComponent(0.001).setFill()
-        dirtyRect.fill()
+        // The panel supplies a near-transparent input surface for mouse events.
         guard let pixels = RegionGeometry.pixels(for: current, scale: scale, bounds: bounds) else { return }
 
         let border = NSBezierPath(rect: current)
