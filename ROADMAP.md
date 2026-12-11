@@ -7,8 +7,8 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-01 — Foundation | Accepted (2026-12-11) |
 | FRAME-02 — Capture and Spaces Feasibility | Accepted (2026-12-11) |
 | FRAME-03 — Global Shortcuts and Capture Modes | Core modes accepted by owner; remaining regression checks |
-| FRAME-04 — Editor Foundation | Pending |
-| FRAME-05 — Clipboard and Export | Clipboard slice implemented early; verification pending; export pending |
+| FRAME-04 — Editor Foundation | Early glass backdrop candidate; independent sessions and zoom pending |
+| FRAME-05 — Clipboard and Export | Early clipboard slice accepted by owner; export pending |
 | FRAME-06 — Crop Tool | Pending |
 | FRAME-07 — Pen, Eraser and History | Pending |
 | FRAME-08 — Settings and Background Experience | Pending |
@@ -36,7 +36,7 @@ See [FRAME-02 validation](docs/FRAME-02-validation.md) for implementation and ow
 ### FRAME-03 — Global Shortcuts and Capture Modes
 See [validation instructions](docs/FRAME-03-validation.md).
 
-Owner confirmed Debug build with local Apple Development signing, region geometry checks, all three capture modes and the removal of the region-selection visual transition. Remaining cases (including multi-display, detailed window alpha/shadow, and separate Release build) were not individually reported. The owner explicitly requested the clipboard slice of FRAME-05 before FRAME-04; independent editor sessions and full editor design remain pending.
+Owner confirmed Debug build with local Apple Development signing, region geometry checks, all three capture modes and the removal of the region-selection visual transition. Follow-up: crosshair was intermittently absent when entering area mode; cursor lifecycle correction pending owner verification. Remaining cases (including multi-display, detailed window alpha/shadow, and separate Release build) were not individually reported. The owner explicitly requested the clipboard slice of FRAME-05 before FRAME-04; independent editor sessions and full editor design remain pending.
 - All three capture modes work.
 - Area selection does not dim the screen.
 - Selection border and size indicator do not appear in the screenshot.
@@ -45,13 +45,14 @@ Owner confirmed Debug build with local Apple Development signing, region geometr
 - Escape cancels capture.
 
 ### FRAME-04 — Editor Foundation
+Owner requested the native translucent backdrop and Liquid Glass image workspace before the remaining editor foundation work. Candidate pending build and visual verification. Independent sessions and zoom are not implemented by this slice.
 - Each screenshot opens independently without closing previous windows.
 - Zoom preserves original resolution.
 - Closing one window does not affect others.
 - Closed-window resources are released.
 
 ### FRAME-05 — Clipboard and Export
-Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture, Copy button and Cmd+C copy the current original CGImage and close on success only. No disk export, editing, or configurable preferences yet. Manual build and paste tests pending.
+Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture, Copy button and Cmd+C copy the current original CGImage and close on success only. No disk export, editing, or configurable preferences yet. Owner confirmed the clipboard slice works (2026-12-11); individual edge cases not separately reported.
 - Screenshot is immediately available in clipboard.
 - Copy copies and closes; Save writes PNG, updates clipboard and closes.
 - Existing files are never overwritten.
