@@ -9,9 +9,15 @@ struct SelectedRegion: Sendable {
 }
 
 @MainActor
-private final class SelectionPanel: NSPanel {
+private final class SelectionPanel: NSWindow {
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeMain: Bool { true }
+
+    override func becomeKey() {
+        super.becomeKey()
+        if let contentView { invalidateCursorRects(for: contentView) }
+        NSCursor.crosshair.set()
+    }
 }
 
 @MainActor
@@ -35,7 +41,7 @@ final class RegionSelectionController: NSObject {
         for screen in NSScreen.screens {
             guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
             let panel = SelectionPanel(contentRect: screen.frame,
-                                       styleMask: [.borderless, .nonactivatingPanel],
+                                       styleMask: [.borderless],
                                        backing: .buffered, defer: false, screen: screen)
             panel.setFrame(screen.frame, display: false)
             panel.isOpaque = false
@@ -49,7 +55,6 @@ final class RegionSelectionController: NSObject {
             panel.hasShadow = false
             panel.isReleasedWhenClosed = false
             panel.hidesOnDeactivate = false
-            panel.becomesKeyOnlyIfNeeded = false
             panel.level = .popUpMenu
             panel.collectionBehavior = [.moveToActiveSpace, .canJoinAllApplications]
             panel.acceptsMouseMovedEvents = true
@@ -61,7 +66,7 @@ final class RegionSelectionController: NSObject {
                 self.logger.info("Region mouse-down received")
                 // The display where the drag starts owns the entire selection.
                 for other in self.panels where other !== panel { other.orderOut(nil) }
-                panel.makeKey()
+                panel.makeKeyAndOrderFront(nil)
                 NSCursor.crosshair.set()
                 return true
             }
@@ -83,15 +88,16 @@ final class RegionSelectionController: NSObject {
         for panel in panels {
             panel.displayIfNeeded()
             panel.orderFrontRegardless()
-            panel.contentView.map { panel.invalidateCursorRects(for: $0) }
+            if let view = panel.contentView { panel.invalidateCursorRects(for: view) }
         }
         let cursor = NSEvent.mouseLocation
         let key = panels.first(where: { $0.frame.contains(cursor) }) ?? panels.first
-        key?.makeKeyAndOrderFront(nil)
-        if let key, let view = key.contentView { key.makeFirstResponder(view) }
-        // A background application's NSCursor.set may not change the displayed cursor.
-        // Only the transient selection takes activation; preview panels remain nonactivating.
+        // Use a real activatable borderless window, not a nonactivating panel.
+        // Activation is requested only for the user-initiated selection session.
         if !NSApplication.shared.isActive { NSApplication.shared.activate() }
+        key?.makeKeyAndOrderFront(nil)
+        key?.makeMain()
+        if let key, let view = key.contentView { key.makeFirstResponder(view) }
         NSCursor.crosshair.set()
         // AppKit may rebuild cursor rectangles after the panel becomes key.
         // Reassert once on the next main-loop turn, even if the mouse is still.
@@ -103,7 +109,19 @@ final class RegionSelectionController: NSObject {
             }
             NSCursor.crosshair.set()
         }
-        logger.info("Selection panels shown: \(self.panels.count); key: \(key?.isKeyWindow == true)")
+        // A bounded second check handles asynchronous activation and key release.
+        // Never keep a periodic timer running in the background.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak key] in
+            guard let self, let key, self.isSelecting,
+                  self.panels.contains(where: { $0 === key }) else { return }
+            if NSApplication.shared.isActive {
+                self.selectionDidBecomeActive()
+            } else {
+                NSCursor.crosshair.set()
+            }
+            self.logger.info("Selection activation: \(NSApplication.shared.isActive); key: \(key.isKeyWindow)")
+        }
+        logger.info("Selection windows shown: \(self.panels.count); active: \(NSApplication.shared.isActive); key: \(key?.isKeyWindow == true)")
     }
 
     @objc private func displaysChanged() { finish(nil) }
@@ -115,6 +133,7 @@ final class RegionSelectionController: NSObject {
             ?? panels.first(where: { $0.isVisible && $0.frame.contains(cursor) })
             ?? panels.first(where: { $0.isVisible }) {
             key.makeKeyAndOrderFront(nil)
+            key.makeMain()
             if let view = key.contentView {
                 key.makeFirstResponder(view)
                 key.invalidateCursorRects(for: view)
@@ -141,6 +160,7 @@ final class RegionSelectionController: NSObject {
         if NSApplication.shared.isActive, let previous,
            previous.processIdentifier != ProcessInfo.processInfo.processIdentifier,
            !previous.isTerminated {
+            NSApplication.shared.yieldActivation(to: previous)
             _ = previous.activate(options: [])
         }
         callback(selection)
