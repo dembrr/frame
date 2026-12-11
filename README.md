@@ -25,7 +25,7 @@ Frame starts in the menu bar without a Dock icon. Select Settings… to open the
 
 ## Status
 
-FRAME-01 accepted on 2026-12-11. Debug and Release builds succeeded on the owner's MacBook Air M4 (Xcode 27.2, Swift 6.4.2, Swift 6 language mode). The owner confirmed all ten manual Foundation checks. FRAME-02 capture feasibility candidate is available in the development branch. Use Capture Screen in the menu bar. See [validation checklist](docs/FRAME-02-validation.md) for pending physical-device checks.
+FRAME-01 accepted on 2026-12-11. Debug and Release builds succeeded on the owner's MacBook Air M4 (Xcode 27.2, Swift 6.4.2, Swift 6 language mode). The owner confirmed all ten manual Foundation checks. FRAME-02 accepted on 2026-12-11. Display capture, image clarity, exclusion of Frame windows and ordinary/fullscreen Spaces behavior passed the owner's checks. See [validation record](docs/FRAME-02-validation.md).
 
 The authoritative product requirements are SPEC.md. See ROADMAP.md for stage gates.
 

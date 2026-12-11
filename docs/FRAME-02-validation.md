@@ -1,6 +1,8 @@
 # FRAME-02 — Capture and Spaces feasibility
 
-Candidate implementation; physical-device verification pending.
+Accepted on 2026-12-11 for the tested environment (owner MacBook Air M4). Implementation commit f17cae8.
+
+Owner confirmed all ten requested manual checks, including fullscreen browser capture on the same Space and no unwanted ordinary Space switching. Runtime confirms build viability; separate Release, independent numerical pixel comparison, permission-denial and multi-display tests were not explicitly reported.
 
 ## Design
 
@@ -19,18 +21,18 @@ Before rebuilding, quit existing Frame instances via Quit Frame. Build and launc
 
 | Test | Expected | Result |
 | --- | --- | --- |
-| Debug / Release build | Both succeed | Pending |
+| Debug / Release build | Both succeed | Runtime verified; separate Release result not reported |
 | First capture without permission | System permission request or explanatory alert; no crash | Pending |
-| Allow permission, reopen if needed | Capture Screen opens preview | Pending |
+| Allow permission, reopen if needed | Capture Screen opens preview | Pass (owner) |
 | Denied permission | Helpful error, Frame stays running | Pending |
-| Normal desktop | Preview on the current desktop above normal windows | Pending |
-| Pixel dimensions | Preview label matches current display backing resolution | Pending |
-| Own window exclusion | With Settings or an old preview visible, new image excludes both | Pending |
-| Cursor | Not included in image | Pending |
-| Second desktop | Capture from another Space does not jump back to first | Pending |
-| Fullscreen third-party app | Preview appears on fullscreen Space when permitted; document actual behavior and any jump | Pending |
-| Close preview | App remains in menu bar; subsequent capture works | Pending |
-| Repeated capture | No overlapping in-flight captures; preview reused | Pending |
+| Normal desktop | Preview on the current desktop above normal windows | Pass (owner) |
+| Pixel dimensions | Preview label matches current display backing resolution | Image clarity confirmed; independent numerical comparison pending |
+| Own window exclusion | With Settings or an old preview visible, new image excludes both | Pass (owner) |
+| Cursor | Not included in image | Pass (owner) |
+| Second desktop | Capture from another Space does not jump back to first | Pass (owner) |
+| Fullscreen third-party app | Preview appears on fullscreen Space when permitted; document actual behavior and any jump | Pass (owner): same fullscreen Space |
+| Close preview | App remains in menu bar; subsequent capture works | Pass (owner) |
+| Repeated capture | No overlapping in-flight captures; preview reused | Repeat capture passed; simultaneous requests not separately reported |
 | Multiple displays (if available) | Capture and preview use cursor's display | Pending |
 
 Check screenshot dimensions independently by making a normal macOS full-screen screenshot (Cmd+Shift+3) on the same display, then checking Finder Get Info. Alternatively check the current backing resolution via system_profiler SPDisplaysDataType (scaled modes may require the first method). Do not assume physical panel native resolution equals backing resolution in scaled modes.
@@ -42,4 +44,4 @@ Check screenshot dimensions independently by making a normal macOS full-screen s
 - https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct/canjoinallapplications
 - https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct/movetoactivespace
 
-Do not proceed to FRAME-03 until capture and window feasibility are demonstrated and actual fullscreen behavior is documented.
+Core capture and window feasibility accepted by owner. Retain unreported auxiliary cases for regression testing.
