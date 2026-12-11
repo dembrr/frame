@@ -98,6 +98,7 @@ private struct CapturePreviewView: View {
     let autoCopySucceeded: Bool
     let onCopy: () -> Bool
     @State private var copyFailed = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 8) {
@@ -120,11 +121,6 @@ private struct CapturePreviewView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background {
-                    Color.clear
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
-                        .allowsHitTesting(false)
-                }
             Text("\(image.width) × \(image.height) px")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -133,8 +129,19 @@ private struct CapturePreviewView: View {
         .padding(12)
         .frame(minWidth: 240, minHeight: 160)
         .background {
-            PreviewBackdrop()
+            if reduceTransparency {
+                Color(nsColor: .windowBackgroundColor)
+                    .allowsHitTesting(false)
+            } else {
+                ZStack {
+                    PreviewBackdrop()
+                    // Use the default regular glass appearance; macOS owns the
+                    // tint and transparency preference. No app-specific opacity.
+                    Color.clear
+                        .glassEffect(.regular, in: Rectangle())
+                }
                 .allowsHitTesting(false)
+            }
         }
     }
 }
@@ -146,7 +153,7 @@ private struct PreviewBackdrop: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.material = .underWindowBackground
         view.blendingMode = .behindWindow
-        view.state = .active
+        view.state = .followsWindowActiveState
         return view
     }
 
