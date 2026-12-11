@@ -2,6 +2,8 @@ import AppKit
 
 enum FramePreferenceKeys {
     static let showMenuBarIcon = "showMenuBarIcon"
+    static let saveDirectory = "saveDirectory"
+    static let showSaveNotification = "showSaveNotification"
 }
 
 @MainActor
@@ -17,7 +19,11 @@ final class AppCoordinator {
     )
 
     func start() {
-        UserDefaults.standard.register(defaults: [FramePreferenceKeys.showMenuBarIcon: true])
+        UserDefaults.standard.register(defaults: [
+            FramePreferenceKeys.showMenuBarIcon: true,
+            FramePreferenceKeys.saveDirectory: "",
+            FramePreferenceKeys.showSaveNotification: true
+        ])
         registerShortcuts()
         menuBar.setVisible(UserDefaults.standard.bool(forKey: FramePreferenceKeys.showMenuBarIcon))
     }
