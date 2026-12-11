@@ -1,5 +1,9 @@
 import AppKit
 
+enum FramePreferenceKeys {
+    static let showMenuBarIcon = "showMenuBarIcon"
+}
+
 @MainActor
 final class AppCoordinator {
     private let settings = SettingsWindowController()
@@ -8,12 +12,14 @@ final class AppCoordinator {
     private lazy var menuBar = MenuBarController(
         onSettings: { [weak self] in self?.showSettings() },
         onCapture: { [weak self] mode in self?.capture.capture(mode) },
-        onRetryShortcuts: { [weak self] in self?.registerShortcuts() }
+        onRetryShortcuts: { [weak self] in self?.registerShortcuts() },
+        onHide: { [weak self] in self?.setMenuBarVisible(false) }
     )
 
     func start() {
-        menuBar.install()
+        UserDefaults.standard.register(defaults: [FramePreferenceKeys.showMenuBarIcon: true])
         registerShortcuts()
+        menuBar.setVisible(UserDefaults.standard.bool(forKey: FramePreferenceKeys.showMenuBarIcon))
     }
 
     func stop() { hotkeys.stop() }
@@ -24,5 +30,14 @@ final class AppCoordinator {
         menuBar.updateShortcuts(registered)
     }
 
-    func showSettings() { settings.present() }
+    private func setMenuBarVisible(_ visible: Bool) {
+        UserDefaults.standard.set(visible, forKey: FramePreferenceKeys.showMenuBarIcon)
+        menuBar.setVisible(visible)
+    }
+
+    func showSettings() {
+        settings.present(onMenuBarVisibilityChanged: { [weak self] visible in
+            self?.setMenuBarVisible(visible)
+        })
+    }
 }
