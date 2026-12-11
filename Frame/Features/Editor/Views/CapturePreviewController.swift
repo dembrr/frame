@@ -36,7 +36,7 @@ private final class CapturePreviewPanel: NSPanel {
 final class CapturePreviewController: NSObject, NSWindowDelegate {
     private var panel: CapturePreviewPanel?
 
-    func present(_ image: CGImage, on screen: NSScreen, autoCopySucceeded: Bool = true) {
+    func present(_ image: CGImage, on screen: NSScreen, autoCopySucceeded: Bool = true, hasNativeWindowShadow: Bool = false) {
         let window: CapturePreviewPanel
         if let panel {
             window = panel
@@ -64,7 +64,7 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
         }
 
         window.contentViewController = NSHostingController(
-            rootView: CapturePreviewView(image: image, autoCopySucceeded: autoCopySucceeded, onCopy: { [weak window] in
+            rootView: CapturePreviewView(image: image, autoCopySucceeded: autoCopySucceeded, hasNativeWindowShadow: hasNativeWindowShadow, onCopy: { [weak window] in
                 guard ScreenshotClipboard.copy(image) else { return false }
                 window?.close()
                 return true
@@ -96,6 +96,7 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
 private struct CapturePreviewView: View {
     let image: CGImage
     let autoCopySucceeded: Bool
+    let hasNativeWindowShadow: Bool
     let onCopy: () -> Bool
     @State private var copyFailed = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -120,7 +121,9 @@ private struct CapturePreviewView: View {
             Image(decorative: image, scale: 1)
                 .resizable()
                 .scaledToFit()
-                .shadow(color: .black.opacity(0.58), radius: 12, x: 0, y: 5)
+                // Window captures already carry their native shadow in the image.
+                // Never stack a second shadow over their alpha channel.
+                .shadow(color: .black.opacity(hasNativeWindowShadow ? 0 : 0.40), radius: 12, x: 0, y: 5)
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("\(image.width) × \(image.height) px")
