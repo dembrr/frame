@@ -11,7 +11,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-05 — Clipboard and Export | Early clipboard slice accepted by owner; export pending |
 | FRAME-06 — Crop Tool | Pending |
 | FRAME-07 — Pen, Eraser and History | Pending |
-| FRAME-08 — Settings and Background Experience | Pending |
+| FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
 | FRAME-09 — Quality and Release | Pending |
 
 ## Acceptance gates
@@ -71,6 +71,7 @@ Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture,
 - Copy and Save render visually identical output.
 
 ### FRAME-08 — Settings and Background Experience
+Early slice requested by owner: Hide Menu Bar Icon removes the status item only, with persisted Show Menu Bar Icon preference (default on). Settings restores the item without re-registering shortcuts. Existing application reopen handling provides recovery when hidden. Other FRAME-08 preferences remain pending. Verify hide, capture, reopen, restore and relaunch on macOS.
 - Preferences survive restart.
 - Hiding the menu bar icon does not disable shortcuts.
 - Reopening Frame.app opens Settings.
