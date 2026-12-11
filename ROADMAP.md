@@ -8,7 +8,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-02 — Capture and Spaces Feasibility | Accepted (2026-12-11) |
 | FRAME-03 — Global Shortcuts and Capture Modes | Core modes accepted by owner; remaining regression checks |
 | FRAME-04 — Editor Foundation | Early glass backdrop candidate; independent sessions and zoom pending |
-| FRAME-05 — Clipboard and Export | Early clipboard slice accepted by owner; export pending |
+| FRAME-05 — Clipboard and Export | Clipboard accepted; PNG export candidate pending macOS verification |
 | FRAME-06 — Crop Tool | Pending |
 | FRAME-07 — Pen, Eraser and History | Pending |
 | FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
@@ -52,7 +52,16 @@ Owner requested the native translucent backdrop and Liquid Glass image workspace
 - Closed-window resources are released.
 
 ### FRAME-05 — Clipboard and Export
-Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture, Copy button and Cmd+C copy the current original CGImage and close on success only. No disk export, editing, or configurable preferences yet. Owner confirmed the clipboard slice works (2026-12-11); individual edge cases not separately reported.
+Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture, Copy button and Cmd+C copy the current original CGImage and close on success only. No editing yet; configurable auto-copy remains pending. Owner confirmed the clipboard slice works (2026-12-11); individual edge cases not separately reported.
+
+PNG export candidate: Save and Cmd+S write original-resolution PNG, copy the same image to the clipboard and close the editor after success. Editor and Settings share the saved directory preference; default Pictures/Screenshots is created as needed. A nonactivating toast is enabled by default and can be disabled in Settings. File errors leave the editor open; an unsuccessful clipboard copy after a completed write can be retried without duplicating the file in the same folder. Filename, collision, concurrent-write and missing-directory checks passed under Swift 6 on Linux; AppKit/SwiftUI build and macOS behavior still require owner verification.
+
+```sh
+mkdir -p build
+swiftc -swift-version 6 -strict-concurrency=complete Frame/Core/Export/ScreenshotFileWriter.swift tests/ScreenshotFileWriterChecks.swift -o build/screenshot-file-writer-checks
+./build/screenshot-file-writer-checks
+```
+
 - Screenshot is immediately available in clipboard.
 - Copy copies and closes; Save writes PNG, updates clipboard and closes.
 - Existing files are never overwritten.
@@ -71,7 +80,7 @@ Early clipboard slice: automatic PNG/TIFF pasteboard copy on successful capture,
 - Copy and Save render visually identical output.
 
 ### FRAME-08 — Settings and Background Experience
-Early slice requested by owner: Hide Menu Bar Icon removes the status item only, with persisted Show Menu Bar Icon preference (default on). Settings restores the item without re-registering shortcuts. Existing application reopen handling provides recovery when hidden. Other FRAME-08 preferences remain pending. Verify hide, capture, reopen, restore and relaunch on macOS.
+Early slice requested by owner: Hide Menu Bar Icon removes the status item only, with persisted Show Menu Bar Icon preference (default on). Settings restores the item without re-registering shortcuts. Existing application reopen handling provides recovery when hidden. Save Location and Show Save Notification preferences are included in the early export slice; remaining FRAME-08 preferences are pending. Verify hide, capture, reopen, restore and relaunch on macOS.
 - Preferences survive restart.
 - Hiding the menu bar icon does not disable shortcuts.
 - Reopening Frame.app opens Settings.
