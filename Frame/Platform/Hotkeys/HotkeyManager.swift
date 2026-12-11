@@ -43,7 +43,7 @@ final class HotkeyManager {
             var identifier = EventHotKeyID(signature: 0, id: 0)
             let result = GetEventParameter(event, EventParamName(kEventParamDirectObject),
                                            EventParamType(typeEventHotKeyID), nil,
-                                           UInt32(MemoryLayout<EventHotKeyID>.size), nil, &identifier)
+                                           MemoryLayout<EventHotKeyID>.size, nil, &identifier)
             guard result == noErr, identifier.signature == 0x4672616D,
                   let mode = CaptureMode(rawValue: identifier.id) else {
                 return OSStatus(eventNotHandledErr)
