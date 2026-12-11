@@ -9,12 +9,14 @@ final class MenuBarController: NSObject {
     private let onSettings: () -> Void
     private let onCapture: (CaptureMode) -> Void
     private let onRetryShortcuts: () -> Void
+    private let onHide: () -> Void
 
     init(onSettings: @escaping () -> Void, onCapture: @escaping (CaptureMode) -> Void,
-         onRetryShortcuts: @escaping () -> Void) {
+         onRetryShortcuts: @escaping () -> Void, onHide: @escaping () -> Void) {
         self.onSettings = onSettings
         self.onCapture = onCapture
         self.onRetryShortcuts = onRetryShortcuts
+        self.onHide = onHide
         super.init()
     }
 
@@ -45,12 +47,27 @@ final class MenuBarController: NSObject {
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+        let hide = NSMenuItem(title: "Hide Menu Bar Icon", action: #selector(hideMenuBarIcon), keyEquivalent: "")
+        hide.target = self
+        menu.addItem(hide)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit Frame", action: #selector(quitFrame), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
         item.menu = menu
         statusItem = item
+        updateShortcuts(registered)
+    }
+
+    func setVisible(_ visible: Bool) {
+        if visible {
+            install()
+        } else if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+            captureItems.removeAll()
+            conflictItem = nil
+        }
     }
 
     func updateShortcuts(_ registered: Set<CaptureMode>) {
@@ -77,6 +94,7 @@ final class MenuBarController: NSObject {
         if alert.runModal() == .alertFirstButtonReturn { onRetryShortcuts() }
     }
 
+    @objc private func hideMenuBarIcon() { onHide() }
     @objc private func openSettings() { onSettings() }
     @objc private func quitFrame() { NSApplication.shared.terminate(nil) }
 }
