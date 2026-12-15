@@ -12,40 +12,31 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "viewfinder")
-                .font(.system(size: 36, weight: .light))
-                .accessibilityHidden(true)
-            Text("Frame")
-                .font(.title2.weight(.semibold))
-            Text("Version \(version)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Divider()
-                .padding(.vertical, 4)
-            Toggle("Show Menu Bar Icon", isOn: Binding(
-                get: { showMenuBarIcon },
-                set: { visible in
-                    showMenuBarIcon = visible
-                    onMenuBarVisibilityChanged(visible)
-                }
-            ))
-            .toggleStyle(.switch)
-            Text("Reopen Frame.app to access Settings when the icon is hidden.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Divider()
-            HStack {
-                Text("Save Location")
-                Spacer()
-                SaveFolderPicker()
+        Form {
+            Section {
+                Toggle("Show Menu Bar Icon", isOn: Binding(
+                    get: { showMenuBarIcon },
+                    set: { visible in
+                        showMenuBarIcon = visible
+                        onMenuBarVisibilityChanged(visible)
+                    }
+                ))
+            } footer: {
+                Text("When the icon is hidden, open Frame from Applications again to show Settings.")
             }
-            Toggle("Show Save Notification", isOn: $showSaveNotification)
-                .toggleStyle(.switch)
+            Section("Screenshots") {
+                LabeledContent("Save Location") {
+                    SaveFolderPicker()
+                }
+                Toggle("Show Save Notification", isOn: $showSaveNotification)
+            }
+            Section("About") {
+                LabeledContent("Version", value: version)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
