@@ -18,6 +18,7 @@ final class SettingsWindowController {
             )
             created.title = "Frame Settings"
             created.isReleasedWhenClosed = false
+            created.collectionBehavior = [.moveToActiveSpace]
             created.contentViewController = NSHostingController(rootView: SettingsView(onMenuBarVisibilityChanged: onMenuBarVisibilityChanged))
             created.center()
             window = created
