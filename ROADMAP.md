@@ -9,8 +9,8 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-03 — Global Shortcuts and Capture Modes | Core modes accepted by owner; remaining regression checks |
 | FRAME-04 — Editor Foundation | Early glass backdrop candidate; independent sessions and zoom pending |
 | FRAME-05 — Clipboard and Export | Clipboard accepted; PNG export candidate pending macOS verification |
-| FRAME-06 — Crop Tool | Pending |
-| FRAME-07 — Pen, Eraser and History | Pending |
+| FRAME-06 — Crop Tool | Early candidate in preview window; owner verification pending |
+| FRAME-07 — Pen, Eraser and History | Early candidate (pen, eraser, Cmd+Z; no redo); owner verification pending |
 | FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
 | FRAME-09 — Quality and Release | Pending |
 
