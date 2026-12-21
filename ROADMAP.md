@@ -45,7 +45,7 @@ Owner confirmed Debug build with local Apple Development signing, region geometr
 - Escape cancels capture.
 
 ### FRAME-04 — Editor Foundation
-Candidate implemented (2026-12-21); owner verification pending. Each capture now creates an independent editor panel with its own document, tool and history state; closing a window removes and releases that session. Image viewport adds wheel and pinch zoom around the image centre, drag-to-pan when no tool is active, 100% physical-pixel toggle by double-click, Fit reset, and Cmd+W/Esc close handling. Debug build succeeded. Interactive zoom, pan, multi-window and resource-release checks remain for the owner.
+Candidate implemented (2026-12-21); owner verification pending. Each capture now creates an independent editor panel with its own document, tool and history state; closing a window removes and releases that session. The editor window background uses an opaque PNG-style transparency checkerboard adapted to light and dark appearance (owner-requested). Image viewport adds wheel and pinch zoom around the image centre, drag-to-pan when no tool is active, 100% physical-pixel toggle by double-click, Fit reset, and Cmd+W/Esc close handling. Debug build succeeded. Interactive zoom, pan, multi-window and resource-release checks remain for the owner.
 - Each screenshot opens independently without closing previous windows.
 - Zoom preserves original resolution.
 - Closing one window does not affect others.
@@ -80,7 +80,7 @@ swiftc -swift-version 6 -strict-concurrency=complete Frame/Features/Editor/Model
 - PNG and clipboard contain cropped image.
 
 ### FRAME-07 — Pen, Eraser and History
-Candidate implemented (2026-12-21); owner verification pending. Pen uses the documented defaults (red, 4 px) and Eraser defaults to 20 px; both widths and the pen color hex persist in UserDefaults and update live for subsequent strokes. Eraser draws a footprint circle under the cursor and only clears the annotation layer, never base pixels. History now supports Cmd+Z undo and Shift+Cmd+Z redo with disabled buttons at history ends; a new operation clears redo. Copy and Save both call the same `EditorDocument.renderedImage()`. `tests/EditorDocumentChecks.swift` now also covers redo, redo clearing on a new operation and eraser isolation. Interactive smoothness, zoom drawing accuracy and visual parity checks remain for the owner.
+Candidate implemented (2026-12-21); owner verification pending. Pen uses the documented defaults (red, 4 px) and Eraser defaults to 20 px; both widths and the pen color hex persist in UserDefaults and update live for subsequent strokes. Eraser draws a footprint circle under the cursor, including while the mouse button is held during a stroke, and only clears the annotation layer, never base pixels. History now supports Cmd+Z undo and Shift+Cmd+Z redo with disabled buttons at history ends; a new operation clears redo. Copy and Save both call the same `EditorDocument.renderedImage()`. `tests/EditorDocumentChecks.swift` now also covers redo, redo clearing on a new operation and eraser isolation. Interactive smoothness, zoom drawing accuracy and visual parity checks remain for the owner.
 - Drawing is smooth and precise.
 - Eraser affects annotations only.
 - Undo and redo work.

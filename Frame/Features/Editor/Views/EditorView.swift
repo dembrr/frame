@@ -54,7 +54,6 @@ struct EditorView: View {
     @State private var panOffset: CGSize = .zero
     @State private var panDragStart: CGSize?
     @State private var canvasSize: CGSize = .zero
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
@@ -98,24 +97,8 @@ struct EditorView: View {
         .padding(12)
         .frame(minWidth: 380, minHeight: 200)
         .background {
-            if reduceTransparency {
-                Color(nsColor: .windowBackgroundColor)
-                    .allowsHitTesting(false)
-            } else {
-                ZStack {
-                    PreviewBackdrop()
-                    // Use the default regular glass appearance; macOS owns the
-                    // tint and transparency preference. No app-specific opacity.
-                    Color.clear
-                        .glassEffect(.regular, in: Rectangle())
-                    // Neutral mid-tone so both pale and dark screenshots keep visible edges.
-                    Color(white: colorScheme == .dark ? 0.42 : 0.55)
-                        .opacity(0.5)
-                    // Crop mode shifts the window tone slightly.
-                    Color.indigo.opacity(isCropping ? 0.22 : 0)
-                }
+            CheckerboardBackground(dark: colorScheme == .dark)
                 .allowsHitTesting(false)
-            }
         }
         .background {
             ZoomEventMonitor(onScroll: handleScroll, onMagnify: handleMagnify)
@@ -418,6 +401,7 @@ struct EditorView: View {
         case .crop:
             updateCropDrag(value, scale: scale, origin: origin)
         case .pen, .eraser:
+            if tool == .eraser { hoverPoint = value.location }
             let start = imagePoint(value.startLocation, scale: scale, origin: origin)
             let current = imagePoint(value.location, scale: scale, origin: origin)
             if !isDrawing {
@@ -650,18 +634,28 @@ struct EditorView: View {
     }
 }
 
-// The translucent window backing samples the actual desktop, not the screenshot.
-// System materials respect the appearance and accessibility settings of macOS.
-private struct PreviewBackdrop: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .underWindowBackground
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
+// Opaque PNG-style transparency checkerboard behind the whole editor window.
+private struct CheckerboardBackground: View {
+    let dark: Bool
 
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+    var body: some View {
+        Canvas { context, size in
+            let cell: CGFloat = 16
+            let base = dark ? Color(white: 0.30) : Color(white: 0.92)
+            let alternate = dark ? Color(white: 0.42) : Color(white: 0.80)
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(base))
+            let columns = Int(ceil(size.width / cell))
+            let rows = Int(ceil(size.height / cell))
+            for row in 0..<rows {
+                for column in 0..<columns where (row + column).isMultiple(of: 2) {
+                    let rect = CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell,
+                                      width: cell, height: cell)
+                    context.fill(Path(rect), with: .color(alternate))
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
 }
 
 // Local event monitor only receives scroll-wheel and pinch events for its own
