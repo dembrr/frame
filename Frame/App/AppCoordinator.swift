@@ -4,6 +4,10 @@ enum FramePreferenceKeys {
     static let showMenuBarIcon = "showMenuBarIcon"
     static let saveDirectory = "saveDirectory"
     static let showSaveNotification = "showSaveNotification"
+    static let penWidth = "penWidth"
+    static let eraserWidth = "eraserWidth"
+    static let penColorHex = "penColorHex"
+    static let defaultPenColorHex = "FF0000"
 }
 
 @MainActor
@@ -22,7 +26,10 @@ final class AppCoordinator {
         UserDefaults.standard.register(defaults: [
             FramePreferenceKeys.showMenuBarIcon: true,
             FramePreferenceKeys.saveDirectory: "",
-            FramePreferenceKeys.showSaveNotification: true
+            FramePreferenceKeys.showSaveNotification: true,
+            FramePreferenceKeys.penWidth: 4.0,
+            FramePreferenceKeys.eraserWidth: 20.0,
+            FramePreferenceKeys.penColorHex: FramePreferenceKeys.defaultPenColorHex
         ])
         registerShortcuts()
         menuBar.setVisible(UserDefaults.standard.bool(forKey: FramePreferenceKeys.showMenuBarIcon))

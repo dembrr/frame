@@ -21,11 +21,13 @@ final class EditorDocument: ObservableObject {
     @Published private(set) var strokes: [EditorStroke] = []
     @Published private(set) var liveStroke: EditorStroke?
     @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
     /// Cached composite shown in the window; identical to what Copy and Save output.
     @Published private(set) var display: CGImage
     /// Bumped on every change, so a previously written file is never reused for edited content.
     @Published private(set) var revision = 0
     private var history: [EditorSnapshot] = []
+    private var redoStack: [EditorSnapshot] = []
 
     init(image: CGImage) { base = image; display = image }
 
@@ -94,16 +96,30 @@ final class EditorDocument: ObservableObject {
 
     func undo() {
         guard let last = history.popLast() else { return }
-        base = last.base
-        strokes = last.strokes
+        redoStack.append(EditorSnapshot(base: base, strokes: strokes))
+        restore(last)
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        history.append(EditorSnapshot(base: base, strokes: strokes))
+        restore(next)
+    }
+
+    private func restore(_ snapshot: EditorSnapshot) {
+        base = snapshot.base
+        strokes = snapshot.strokes
         liveStroke = nil
         canUndo = !history.isEmpty
+        canRedo = !redoStack.isEmpty
         refresh()
     }
 
     private func pushHistory() {
         history.append(EditorSnapshot(base: base, strokes: strokes))
+        redoStack.removeAll()
         canUndo = true
+        canRedo = false
     }
 
     // MARK: Rendering

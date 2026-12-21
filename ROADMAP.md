@@ -10,7 +10,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-04 — Editor Foundation | Implemented candidate; owner verification pending |
 | FRAME-05 — Clipboard and Export | Clipboard accepted; PNG export candidate pending macOS verification |
 | FRAME-06 — Crop Tool | Implemented candidate; owner verification pending |
-| FRAME-07 — Pen, Eraser and History | Early candidate (pen, eraser, Cmd+Z; no redo); owner verification pending |
+| FRAME-07 — Pen, Eraser and History | Implemented candidate; owner verification pending |
 | FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
 | FRAME-09 — Quality and Release | Pending |
 
@@ -68,11 +68,19 @@ swiftc -swift-version 6 -strict-concurrency=complete Frame/Core/Export/Screensho
 - Errors do not close the editor.
 
 ### FRAME-06 — Crop Tool
+Candidate implemented (2026-12-21); owner verification pending. Crop selection shows dimmed surroundings, white border, eight resize handles (corners and edges), a pixel-size label matching the integral output, and supports dragging inside the selection to move it. All edits are clamped to image bounds and mapped through the current zoom/pan. Enter applies; Esc cancels. Copy and Save controls (and their shortcuts) are absent while Crop mode is active, so an unfinished selection cannot be exported implicitly. Crop applies non-destructively in original image coordinates, shifts existing annotations, updates document dimensions, keeps the editor open and is recorded in Undo history. `tests/EditorDocumentChecks.swift` covers clipping, integral output sizes, repeated crop, shifted annotations and undo. Build and checks passed; interactive handle and export checks remain for the owner.
+
+```sh
+swiftc -swift-version 6 -strict-concurrency=complete Frame/Features/Editor/Model/EditorDocument.swift tests/EditorDocumentChecks.swift -o build/editor-document-checks
+./build/editor-document-checks
+```
+
 - Crop works at any zoom with exact output dimensions.
 - Repeated crop and undo work.
 - PNG and clipboard contain cropped image.
 
 ### FRAME-07 — Pen, Eraser and History
+Candidate implemented (2026-12-21); owner verification pending. Pen uses the documented defaults (red, 4 px) and Eraser defaults to 20 px; both widths and the pen color hex persist in UserDefaults and update live for subsequent strokes. Eraser draws a footprint circle under the cursor and only clears the annotation layer, never base pixels. History now supports Cmd+Z undo and Shift+Cmd+Z redo with disabled buttons at history ends; a new operation clears redo. Copy and Save both call the same `EditorDocument.renderedImage()`. `tests/EditorDocumentChecks.swift` now also covers redo, redo clearing on a new operation and eraser isolation. Interactive smoothness, zoom drawing accuracy and visual parity checks remain for the owner.
 - Drawing is smooth and precise.
 - Eraser affects annotations only.
 - Undo and redo work.

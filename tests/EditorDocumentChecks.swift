@@ -84,6 +84,7 @@ enum EditorDocumentChecks {
         document.undo()
         precondition(document.pixelSize == CGSize(width: 30, height: 20))
         precondition(isRed(pixel(document.renderedImage(), x: 10, y: 5)))
+        precondition(document.canRedo)
         document.undo()
         precondition(document.pixelSize == CGSize(width: 100, height: 80))
         precondition(isRed(pixel(document.renderedImage(), x: 20, y: 15)))
@@ -91,6 +92,41 @@ enum EditorDocumentChecks {
         document.undo()
         precondition(isWhite(pixel(document.renderedImage(), x: 20, y: 15)))
         precondition(!document.canUndo)
+        precondition(document.canRedo)
+
+        // Redo restores each undone operation in order.
+        document.redo()
+        precondition(isRed(pixel(document.renderedImage(), x: 20, y: 15)))
+        precondition(document.canUndo)
+        document.redo()
+        precondition(document.pixelSize == CGSize(width: 30, height: 20))
+        document.redo()
+        precondition(document.pixelSize == CGSize(width: 10, height: 8))
+        precondition(!document.canRedo)
+
+        // A new operation clears the redo history.
+        document.undo()
+        document.beginStroke(EditorStroke(points: [CGPoint(x: 2, y: 2), CGPoint(x: 7, y: 2)],
+                                          color: red, width: 2, isEraser: false))
+        document.endStroke()
+        precondition(!document.canRedo)
+        document.undo()
+        document.redo()
+        precondition(document.canRedo == false)
+
+        // Eraser removes only annotations; base pixels remain unchanged.
+        let base = makeImage(width: 60, height: 40)
+        let eraserDoc = EditorDocument(image: base)
+        eraserDoc.beginStroke(EditorStroke(points: [CGPoint(x: 10, y: 20), CGPoint(x: 50, y: 20)],
+                                           color: red, width: 6, isEraser: false))
+        eraserDoc.endStroke()
+        precondition(isRed(pixel(eraserDoc.renderedImage(), x: 30, y: 20)))
+        eraserDoc.beginStroke(EditorStroke(points: [CGPoint(x: 30, y: 20)],
+                                           color: CGColor(gray: 0, alpha: 1), width: 8, isEraser: true))
+        eraserDoc.endStroke()
+        precondition(isWhite(pixel(eraserDoc.renderedImage(), x: 30, y: 20)))
+        precondition(isRed(pixel(eraserDoc.renderedImage(), x: 12, y: 20)))
+        precondition(isRed(pixel(eraserDoc.renderedImage(), x: 48, y: 20)))
 
         print("Editor document checks passed")
     }

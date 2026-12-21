@@ -2,6 +2,36 @@ import AppKit
 import CoreGraphics
 import SwiftUI
 
+// Persists a pen color as six uppercase hex digits; malformed values fall back
+// to the documented red default instead of producing an invisible stroke.
+enum PenColorCodec {
+    static func normalizedHex(_ hex: String) -> String {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let body = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+        guard body.count == 6, body.allSatisfy({ $0.isHexDigit }) else {
+            return FramePreferenceKeys.defaultPenColorHex
+        }
+        return body
+    }
+
+    static func nsColor(hex: String) -> NSColor {
+        let value = UInt32(normalizedHex(hex), radix: 16) ?? 0xFF0000
+        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+                       green: CGFloat((value >> 8) & 0xFF) / 255,
+                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
+    static func hex(from color: Color) -> String {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else {
+            return FramePreferenceKeys.defaultPenColorHex
+        }
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { component -> Int in
+            Int((min(max(component, 0), 1) * 255).rounded())
+        }
+        return String(format: "%02X%02X%02X", components[0], components[1], components[2])
+    }
+}
+
 enum EditorTool: Equatable {
     case none, pen, eraser, crop
 }
@@ -26,16 +56,17 @@ struct EditorView: View {
 
     @StateObject private var document: EditorDocument
     @AppStorage(FramePreferenceKeys.saveDirectory) private var savedPath = ""
+    @AppStorage(FramePreferenceKeys.penWidth) private var penWidth = 4.0
+    @AppStorage(FramePreferenceKeys.eraserWidth) private var eraserWidth = 20.0
+    @AppStorage(FramePreferenceKeys.penColorHex) private var penColorHex = FramePreferenceKeys.defaultPenColorHex
     @State private var copyFailed = false
     @State private var saveError: String?
     @State private var writtenFile: URL?
     @State private var tool: EditorTool = .none
-    @State private var penColor: Color = .red
-    @State private var penWidth: Double = 8
-    @State private var eraserWidth: Double = 28
     @State private var cropRect: CGRect?
     @State private var cropDrag: CropDrag?
     @State private var isDrawing = false
+    @State private var hoverPoint: CGPoint?
     @State private var zoom: CGFloat = 1
     @State private var panOffset: CGSize = .zero
     @State private var panDragStart: CGSize?
@@ -141,6 +172,13 @@ struct EditorView: View {
             .keyboardShortcut("z", modifiers: .command)
             .disabled(!document.canUndo)
             .help("Undo last stroke, erase or crop (⌘Z)")
+            Button { document.redo() } label: {
+                Label("Redo", systemImage: "arrow.uturn.forward")
+            }
+            .labelStyle(.iconOnly)
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(!document.canRedo)
+            .help("Redo last undone change (⇧⌘Z)")
             Divider().frame(height: 18)
             Button {
                 if !onCopy(document.renderedImage()) { copyFailed = true }
@@ -178,7 +216,7 @@ struct EditorView: View {
         HStack(spacing: 8) {
             if tool == .pen {
                 ForEach(Array(Self.swatches.enumerated()), id: \.offset) { _, color in
-                    Button { penColor = color } label: {
+                    Button { penColorHex = PenColorCodec.hex(from: color) } label: {
                         Circle().fill(color)
                             .frame(width: 18, height: 18)
                             .overlay(Circle().strokeBorder(Color.gray.opacity(0.7), lineWidth: 1))
@@ -187,7 +225,7 @@ struct EditorView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Pen color")
                 }
-                ColorPicker("Custom color", selection: $penColor, supportsOpacity: false)
+                ColorPicker("Custom color", selection: penColorBinding, supportsOpacity: false)
                     .labelsHidden()
                     .help("Choose another color")
             }
@@ -220,14 +258,23 @@ struct EditorView: View {
         .foregroundStyle(.secondary)
     }
 
+    private var penColorBinding: Binding<Color> {
+        Binding(
+            get: { Color(nsColor: PenColorCodec.nsColor(hex: penColorHex)) },
+            set: { penColorHex = PenColorCodec.hex(from: $0) }
+        )
+    }
+
     private func isSelected(_ color: Color) -> Bool {
-        NSColor(color).usingColorSpace(.sRGB) == NSColor(penColor).usingColorSpace(.sRGB)
+        PenColorCodec.hex(from: color) == PenColorCodec.normalizedHex(penColorHex)
     }
 
     private func toolButton(_ target: EditorTool, _ title: String, _ symbol: String) -> some View {
         Button {
             tool = tool == target ? .none : target
             cropRect = nil
+            cropDrag = nil
+            hoverPoint = nil
         } label: {
             Label(title, systemImage: symbol)
         }
@@ -267,6 +314,16 @@ struct EditorView: View {
                 if isCropping, let cropRect {
                     cropOverlay(cropRect, scale: scale, origin: origin, imageSize: size, canvasSize: proxy.size)
                 }
+                if tool == .eraser, let hoverPoint, scale > 0 {
+                    // Visual indication of the eraser footprint in image pixels.
+                    let diameter = max(CGFloat(eraserWidth) * scale, 2)
+                    Circle()
+                        .stroke(Color.white, lineWidth: 1.5)
+                        .shadow(color: .black.opacity(0.8), radius: 1)
+                        .frame(width: diameter, height: diameter)
+                        .position(x: hoverPoint.x, y: hoverPoint.y)
+                        .allowsHitTesting(false)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
@@ -275,6 +332,7 @@ struct EditorView: View {
             .onTapGesture(count: 2) { toggleFitAndActualSize() }
             .onHover { inside in
                 if !inside {
+                    hoverPoint = nil
                     NSCursor.arrow.set()
                 } else if tool != .none {
                     NSCursor.crosshair.set()
@@ -282,6 +340,12 @@ struct EditorView: View {
                     NSCursor.openHand.set()
                 } else {
                     NSCursor.arrow.set()
+                }
+            }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location): hoverPoint = location
+                case .ended: hoverPoint = nil
                 }
             }
             .onAppear { canvasSize = proxy.size }
@@ -378,8 +442,8 @@ struct EditorView: View {
                 let eraser = tool == .eraser
                 document.beginStroke(EditorStroke(
                     points: [start],
-                    color: eraser ? CGColor(gray: 0, alpha: 1) : (NSColor(penColor).usingColorSpace(.sRGB)?.cgColor ?? CGColor(red: 1, green: 0, blue: 0, alpha: 1)),
-                    width: eraser ? eraserWidth : penWidth,
+                    color: eraser ? CGColor(gray: 0, alpha: 1) : PenColorCodec.nsColor(hex: penColorHex).cgColor,
+                    width: CGFloat(eraser ? eraserWidth : penWidth),
                     isEraser: eraser))
             }
             document.extendStroke(to: current)
