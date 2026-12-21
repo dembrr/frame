@@ -642,16 +642,24 @@ struct EditorView: View {
     }
 }
 
-// Opaque, high-contrast controls so every button stays legible over the checkerboard.
+// Soft gray controls that stay legible over the checkerboard without harsh contrast.
 private struct ContrastButtonStyle: ButtonStyle {
     var accent = false
     var dark: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill = accent ? Color.accentColor : (dark ? Color(white: 0.14) : Color(white: 1.0))
-        let foreground = accent ? Color.white : (dark ? Color.white : Color(white: 0.10))
-        let border = accent ? Color.white.opacity(0.35) : (dark ? Color.white.opacity(0.65) : Color.black.opacity(0.35))
+        let fill: Color
+        if accent {
+            fill = dark ? Color(red: 0.30, green: 0.45, blue: 0.68)
+                        : Color(red: 0.38, green: 0.57, blue: 0.83)
+        } else {
+            fill = dark ? Color(white: 0.24) : Color(white: 0.84)
+        }
+        let foreground: Color = accent ? Color.white.opacity(0.96)
+                                       : (dark ? Color(white: 0.92) : Color(white: 0.20))
+        let border: Color = accent ? Color.white.opacity(0.22)
+                                   : (dark ? Color.white.opacity(0.26) : Color.black.opacity(0.16))
         return configuration.label
             .font(.system(size: 13, weight: .medium))
             .imageScale(.medium)
@@ -663,8 +671,8 @@ private struct ContrastButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(border, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(dark ? 0.55 : 0.30), radius: 2, x: 0, y: 1)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.72 : 1) : 0.45)
+            .shadow(color: .black.opacity(dark ? 0.30 : 0.16), radius: 1.5, x: 0, y: 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.5)
     }
 }
 
