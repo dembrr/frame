@@ -1,15 +1,5 @@
 import AppKit
 
-enum FramePreferenceKeys {
-    static let showMenuBarIcon = "showMenuBarIcon"
-    static let saveDirectory = "saveDirectory"
-    static let showSaveNotification = "showSaveNotification"
-    static let penWidth = "penWidth"
-    static let eraserWidth = "eraserWidth"
-    static let penColorHex = "penColorHex"
-    static let defaultPenColorHex = "FF0000"
-}
-
 @MainActor
 final class AppCoordinator {
     private let settings = SettingsWindowController()
@@ -23,14 +13,9 @@ final class AppCoordinator {
     )
 
     func start() {
-        UserDefaults.standard.register(defaults: [
-            FramePreferenceKeys.showMenuBarIcon: true,
-            FramePreferenceKeys.saveDirectory: "",
-            FramePreferenceKeys.showSaveNotification: true,
-            FramePreferenceKeys.penWidth: 4.0,
-            FramePreferenceKeys.eraserWidth: 20.0,
-            FramePreferenceKeys.penColorHex: FramePreferenceKeys.defaultPenColorHex
-        ])
+        SettingsSchema.prepare()
+        applyAppearance(FrameSettings().appearance)
+        hotkeys.onChange = { [weak self] in self?.refreshMenuShortcuts() }
         registerShortcuts()
         menuBar.setVisible(UserDefaults.standard.bool(forKey: FramePreferenceKeys.showMenuBarIcon))
     }
@@ -39,8 +24,11 @@ final class AppCoordinator {
 
     private func registerShortcuts() {
         hotkeys.stop()
-        let registered = hotkeys.start()
-        menuBar.updateShortcuts(registered)
+        hotkeys.start()
+    }
+
+    private func refreshMenuShortcuts() {
+        menuBar.updateShortcuts(registered: hotkeys.registered, bindings: hotkeys.bindings)
     }
 
     private func setMenuBarVisible(_ visible: Bool) {
@@ -48,9 +36,19 @@ final class AppCoordinator {
         menuBar.setVisible(visible)
     }
 
+    private func applyAppearance(_ appearance: AppAppearance) {
+        NSApplication.shared.appearance = appearance.appearance
+    }
+
     func showSettings() {
-        settings.present(onMenuBarVisibilityChanged: { [weak self] visible in
-            self?.setMenuBarVisible(visible)
-        })
+        settings.present(
+            hotkeys: hotkeys,
+            onMenuBarVisibilityChanged: { [weak self] visible in
+                self?.setMenuBarVisible(visible)
+            },
+            onAppearanceChanged: { [weak self] appearance in
+                self?.applyAppearance(appearance)
+            }
+        )
     }
 }

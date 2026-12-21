@@ -41,7 +41,7 @@ private final class CapturePreviewPanel: NSPanel {
 final class CapturePreviewController: NSObject, NSWindowDelegate {
     private var panels: [ObjectIdentifier: CapturePreviewPanel] = [:]
 
-    func present(_ image: CGImage, on screen: NSScreen, autoCopySucceeded: Bool = true, hasNativeWindowShadow: Bool = false) {
+    func present(_ image: CGImage, on screen: NSScreen, autoCopyFailed: Bool = false, hasNativeWindowShadow: Bool = false) {
         let window = CapturePreviewPanel(
             contentRect: .zero,
             styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
@@ -63,7 +63,7 @@ final class CapturePreviewController: NSObject, NSWindowDelegate {
 
         let root = EditorView(
             image: image,
-            autoCopySucceeded: autoCopySucceeded,
+            autoCopyFailed: autoCopyFailed,
             hasNativeWindowShadow: hasNativeWindowShadow,
             onCopy: { [weak window] edited in
                 guard ScreenshotClipboard.copy(edited) else { return false }

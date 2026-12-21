@@ -70,15 +70,26 @@ final class CaptureCoordinator {
         defer { isCapturing = false }
         do {
             let image = try await operation()
-            let copied = ScreenshotClipboard.copy(image)
-            if copied {
-                logger.info("Screenshot copied to clipboard")
+            let settings = FrameSettings()
+            var autoCopyFailed = false
+            if settings.automaticallyCopiesScreenshot {
+                let copied = ScreenshotClipboard.copy(image)
+                autoCopyFailed = !copied
+                if copied {
+                    logger.info("Screenshot copied to clipboard")
+                } else {
+                    logger.error("Automatic clipboard copy failed")
+                }
             } else {
-                logger.error("Automatic clipboard copy failed")
+                logger.info("Automatic clipboard copy disabled")
             }
-            guard let screen = DisplayLocator.screen(for: displayID) ?? NSScreen.main else { throw CaptureFailure.displayUnavailable }
-            preview.present(image, on: screen, autoCopySucceeded: copied, hasNativeWindowShadow: hasNativeWindowShadow)
-            logger.info("Captured image: \(image.width) x \(image.height) pixels")
+            if settings.opensEditorAfterCapture {
+                guard let screen = DisplayLocator.screen(for: displayID) ?? NSScreen.main else { throw CaptureFailure.displayUnavailable }
+                preview.present(image, on: screen, autoCopyFailed: autoCopyFailed, hasNativeWindowShadow: hasNativeWindowShadow)
+                logger.info("Captured image: \(image.width) x \(image.height) pixels")
+            } else {
+                logger.info("Captured image \(image.width) x \(image.height) pixels; editor opening disabled")
+            }
         } catch {
             let nsError = error as NSError
             logger.error("Capture failed: \(nsError.domain, privacy: .public) / \(nsError.code): \(nsError.localizedDescription, privacy: .public)")

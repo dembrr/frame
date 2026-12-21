@@ -11,7 +11,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-05 — Clipboard and Export | Clipboard accepted; PNG export candidate pending macOS verification |
 | FRAME-06 — Crop Tool | Implemented candidate; owner verification pending |
 | FRAME-07 — Pen, Eraser and History | Implemented candidate; owner verification pending |
-| FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
+| FRAME-08 — Settings and Background Experience | Implemented candidate; owner verification pending |
 | FRAME-09 — Quality and Release | Pending |
 
 ## Acceptance gates
@@ -88,7 +88,7 @@ Candidate implemented (2026-12-21); owner verification pending. Pen uses the doc
 - Copy and Save render visually identical output.
 
 ### FRAME-08 — Settings and Background Experience
-Early slice requested by owner: Hide Menu Bar Icon removes the status item only, with persisted Show Menu Bar Icon preference (default on). Settings restores the item without re-registering shortcuts. Existing application reopen handling provides recovery when hidden. Save Location and Show Save Notification preferences are included in the early export slice; remaining FRAME-08 preferences are pending. Verify hide, capture, reopen, restore and relaunch on macOS.
+Candidate implemented (2026-12-21); owner verification pending. Settings now has General (Launch at Login via `SMAppService.mainApp`, Show Menu Bar Icon, Automatically Copy Screenshot, Open Editor After Capture), Saving (Save Location, PNG format row, Show Save Notification), Shortcuts (record with click + key combination, Esc cancels, reset per action; duplicate and registration failures leave the previous shortcut active and show an inline message), Appearance (System/Light/Dark applied immediately app-wide) and About. Preferences use one typed `FrameSettings` store with registered defaults and a versioned `SettingsSchema` migration hook; `tests/SettingsChecks.swift` covers defaults, persistence, shortcut round-trip, invalid-value repair and migration. Automatic clipboard copy and editor opening now honor their toggles in `CaptureCoordinator`. Debug build and settings checks passed. Launch-at-login registration, shortcut recording with real key presses, appearance switching and relaunch persistence require owner verification on macOS.
 - Preferences survive restart.
 - Hiding the menu bar icon does not disable shortcuts.
 - Reopening Frame.app opens Settings.

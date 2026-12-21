@@ -5,13 +5,21 @@ import SwiftUI
 final class SettingsWindowController {
     private var window: NSWindow?
 
-    func present(onMenuBarVisibilityChanged: @escaping (Bool) -> Void) {
+    func present(hotkeys: HotkeyManager,
+                 onMenuBarVisibilityChanged: @escaping (Bool) -> Void,
+                 onAppearanceChanged: @escaping (AppAppearance) -> Void) {
         let target: NSWindow
         if let window {
             target = window
         } else {
+            let hosting = NSHostingController(rootView: SettingsView(
+                hotkeys: hotkeys,
+                onMenuBarVisibilityChanged: onMenuBarVisibilityChanged,
+                onAppearanceChanged: onAppearanceChanged
+            ))
+            let contentHeight = max(hosting.sizeThatFits(in: CGSize(width: 460, height: 2000)).height, 300)
             let created = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
+                contentRect: NSRect(x: 0, y: 0, width: 460, height: contentHeight),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
@@ -19,7 +27,8 @@ final class SettingsWindowController {
             created.title = "Frame Settings"
             created.isReleasedWhenClosed = false
             created.collectionBehavior = [.moveToActiveSpace]
-            created.contentViewController = NSHostingController(rootView: SettingsView(onMenuBarVisibilityChanged: onMenuBarVisibilityChanged))
+            created.contentViewController = hosting
+            created.setContentSize(NSSize(width: 460, height: contentHeight))
             created.center()
             window = created
             target = created

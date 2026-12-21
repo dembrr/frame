@@ -6,6 +6,7 @@ final class MenuBarController: NSObject {
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
     private var conflictItem: NSMenuItem?
     private var registered: Set<CaptureMode> = []
+    private var bindings: [CaptureMode: ShortcutBinding] = [:]
     private let onSettings: () -> Void
     private let onCapture: (CaptureMode) -> Void
     private let onRetryShortcuts: () -> Void
@@ -56,7 +57,7 @@ final class MenuBarController: NSObject {
         menu.addItem(quit)
         item.menu = menu
         statusItem = item
-        updateShortcuts(registered)
+        updateShortcuts(registered: registered, bindings: bindings)
     }
 
     func setVisible(_ visible: Bool) {
@@ -70,12 +71,18 @@ final class MenuBarController: NSObject {
         }
     }
 
-    func updateShortcuts(_ registered: Set<CaptureMode>) {
-        self.registered = registered
+    func updateShortcuts(registered newRegistered: Set<CaptureMode>, bindings newBindings: [CaptureMode: ShortcutBinding]) {
+        registered = newRegistered
+        bindings = newBindings
         for (mode, entry) in captureItems {
-            entry.title = registered.contains(mode) ? "\(mode.title)   \(mode.shortcutLabel)" : mode.title
+            let label = binding(for: mode).label
+            entry.title = registered.contains(mode) ? "\(mode.title)   \(label)" : mode.title
         }
         conflictItem?.isHidden = registered.count == CaptureMode.allCases.count
+    }
+
+    private func binding(for mode: CaptureMode) -> ShortcutBinding {
+        bindings[mode] ?? mode.defaultBinding
     }
 
     @objc private func captureSelected(_ sender: NSMenuItem) {
@@ -86,8 +93,8 @@ final class MenuBarController: NSObject {
         let unavailable = CaptureMode.allCases.filter { !registered.contains($0) }
         let alert = NSAlert()
         alert.messageText = "Global shortcuts unavailable"
-        alert.informativeText = unavailable.map { "\($0.title): \($0.shortcutLabel)" }.joined(separator: "\n")
-            + "\n\nCheck System Settings → Keyboard → Keyboard Shortcuts → Screenshots, and other apps using these keys. Frame does not change system shortcuts. Capture modes remain available in this menu."
+        alert.informativeText = unavailable.map { "\($0.title): \(binding(for: $0).label)" }.joined(separator: "\n")
+            + "\n\nChange them in Settings → Shortcuts, or check System Settings → Keyboard → Keyboard Shortcuts → Screenshots and other apps using these keys. Frame does not change system shortcuts. Capture modes remain available in this menu."
         alert.addButton(withTitle: "Retry")
         alert.addButton(withTitle: "Close")
         NSApplication.shared.activate()

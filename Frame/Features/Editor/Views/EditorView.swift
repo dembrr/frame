@@ -2,25 +2,8 @@ import AppKit
 import CoreGraphics
 import SwiftUI
 
-// Persists a pen color as six uppercase hex digits; malformed values fall back
-// to the documented red default instead of producing an invisible stroke.
-enum PenColorCodec {
-    static func normalizedHex(_ hex: String) -> String {
-        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let body = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
-        guard body.count == 6, body.allSatisfy({ $0.isHexDigit }) else {
-            return FramePreferenceKeys.defaultPenColorHex
-        }
-        return body
-    }
-
-    static func nsColor(hex: String) -> NSColor {
-        let value = UInt32(normalizedHex(hex), radix: 16) ?? 0xFF0000
-        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
-                       green: CGFloat((value >> 8) & 0xFF) / 255,
-                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
-
+// SwiftUI Color bridge; persisted hex conversion lives in PenColorCodec.
+extension PenColorCodec {
     static func hex(from color: Color) -> String {
         guard let rgb = NSColor(color).usingColorSpace(.sRGB) else {
             return FramePreferenceKeys.defaultPenColorHex
@@ -48,7 +31,7 @@ private enum CropDrag {
 
 @MainActor
 struct EditorView: View {
-    let autoCopySucceeded: Bool
+    let autoCopyFailed: Bool
     let hasNativeWindowShadow: Bool
     let onCopy: (CGImage) -> Bool
     let onSaved: (URL) -> Void
@@ -80,11 +63,11 @@ struct EditorView: View {
     private static let minZoomRatio: CGFloat = 0.5
     private static let maxZoomRatio: CGFloat = 16
 
-    init(image: CGImage, autoCopySucceeded: Bool, hasNativeWindowShadow: Bool,
+    init(image: CGImage, autoCopyFailed: Bool, hasNativeWindowShadow: Bool,
          onCopy: @escaping (CGImage) -> Bool, onSaved: @escaping (URL) -> Void,
          onClose: @escaping () -> Void) {
         _document = StateObject(wrappedValue: EditorDocument(image: image))
-        self.autoCopySucceeded = autoCopySucceeded
+        self.autoCopyFailed = autoCopyFailed
         self.hasNativeWindowShadow = hasNativeWindowShadow
         self.onCopy = onCopy
         self.onSaved = onSaved
@@ -104,7 +87,7 @@ struct EditorView: View {
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             }
-            if copyFailed || !autoCopySucceeded {
+            if copyFailed || autoCopyFailed {
                 Text("Could not copy the screenshot. Try Copy again.")
                     .font(.caption)
                     .foregroundStyle(.red)
