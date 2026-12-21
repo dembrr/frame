@@ -6,6 +6,16 @@ enum EditorTool: Equatable {
     case none, pen, eraser, crop
 }
 
+private enum CropHandle: CaseIterable, Hashable {
+    case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
+}
+
+private enum CropDrag {
+    case creating
+    case moving(initial: CGRect, start: CGPoint)
+    case resizing(handle: CropHandle, initial: CGRect, start: CGPoint)
+}
+
 @MainActor
 struct EditorView: View {
     let autoCopySucceeded: Bool
@@ -24,6 +34,7 @@ struct EditorView: View {
     @State private var penWidth: Double = 8
     @State private var eraserWidth: Double = 28
     @State private var cropRect: CGRect?
+    @State private var cropDrag: CropDrag?
     @State private var isDrawing = false
     @State private var zoom: CGFloat = 1
     @State private var panOffset: CGSize = .zero
@@ -150,7 +161,7 @@ struct EditorView: View {
 
     private var cropBar: some View {
         HStack(spacing: 8) {
-            Text(cropRect == nil ? "Drag on the image to select the area to keep" : "Drag again to change the selection")
+            Text(cropRect == nil ? "Drag on the image to select the area to keep" : "Drag inside to move, or drag a handle to resize")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -254,7 +265,7 @@ struct EditorView: View {
                     }
                     .position(x: origin.x + scaled.width / 2, y: origin.y + scaled.height / 2)
                 if isCropping, let cropRect {
-                    cropOverlay(cropRect, scale: scale, origin: origin, imageSize: size)
+                    cropOverlay(cropRect, scale: scale, origin: origin, imageSize: size, canvasSize: proxy.size)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -282,11 +293,19 @@ struct EditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func cropOverlay(_ rect: CGRect, scale: CGFloat, origin: CGPoint, imageSize: CGSize) -> some View {
-        let r = CGRect(x: origin.x + rect.minX * scale, y: origin.y + rect.minY * scale,
-                       width: rect.width * scale, height: rect.height * scale)
+    private func cropOverlay(_ rect: CGRect, scale: CGFloat, origin: CGPoint, imageSize: CGSize, canvasSize: CGSize) -> some View {
+        let r = viewRect(for: rect, scale: scale, origin: origin)
         let imageFrame = CGRect(origin: origin, size: CGSize(width: imageSize.width * scale,
                                                              height: imageSize.height * scale))
+        let handles = cropHandlePoints(for: r)
+        let output = document.validCropRect(from: rect)
+        let labelText = "\(Int(output?.width ?? 0)) × \(Int(output?.height ?? 0)) px"
+        let labelWidth: CGFloat = 104
+        let labelHeight: CGFloat = 22
+        let labelX = min(max(r.minX, 4), max(canvasSize.width - labelWidth - 4, 4))
+        let labelY = r.maxY + 6 + labelHeight <= canvasSize.height
+            ? r.maxY + 6
+            : max(4, r.minY - labelHeight - 6)
         return ZStack {
             Path { path in
                 path.addRect(imageFrame)
@@ -298,8 +317,39 @@ struct EditorView: View {
                 .frame(width: max(r.width, 1), height: max(r.height, 1))
                 .position(x: r.midX, y: r.midY)
                 .shadow(color: .black.opacity(0.6), radius: 1)
+            ForEach(handles, id: \.handle) { item in
+                Rectangle()
+                    .fill(Color.white)
+                    .frame(width: 8, height: 8)
+                    .overlay(Rectangle().stroke(Color.black.opacity(0.65), lineWidth: 0.75))
+                    .position(x: item.point.x, y: item.point.y)
+            }
+            Text(labelText)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: labelWidth, height: labelHeight)
+                .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 4))
+                .position(x: labelX + labelWidth / 2, y: labelY + labelHeight / 2)
         }
         .allowsHitTesting(false)
+    }
+
+    private func viewRect(for rect: CGRect, scale: CGFloat, origin: CGPoint) -> CGRect {
+        CGRect(x: origin.x + rect.minX * scale, y: origin.y + rect.minY * scale,
+               width: rect.width * scale, height: rect.height * scale)
+    }
+
+    private func cropHandlePoints(for rect: CGRect) -> [(handle: CropHandle, point: CGPoint)] {
+        [
+            (.topLeft, CGPoint(x: rect.minX, y: rect.minY)),
+            (.top, CGPoint(x: rect.midX, y: rect.minY)),
+            (.topRight, CGPoint(x: rect.maxX, y: rect.minY)),
+            (.right, CGPoint(x: rect.maxX, y: rect.midY)),
+            (.bottomRight, CGPoint(x: rect.maxX, y: rect.maxY)),
+            (.bottom, CGPoint(x: rect.midX, y: rect.maxY)),
+            (.bottomLeft, CGPoint(x: rect.minX, y: rect.maxY)),
+            (.left, CGPoint(x: rect.minX, y: rect.midY))
+        ]
     }
 
     private func drag(scale: CGFloat, origin: CGPoint, canvasSize: CGSize) -> some Gesture {
@@ -319,10 +369,7 @@ struct EditorView: View {
                                   height: start.height + value.translation.height)
             panOffset = clampedPan(proposed, canvas: canvasSize, scaled: scaledSize(for: canvasSize))
         case .crop:
-            let start = imagePoint(value.startLocation, scale: scale, origin: origin)
-            let current = imagePoint(value.location, scale: scale, origin: origin)
-            cropRect = CGRect(x: min(start.x, current.x), y: min(start.y, current.y),
-                              width: abs(current.x - start.x), height: abs(current.y - start.y))
+            updateCropDrag(value, scale: scale, origin: origin)
         case .pen, .eraser:
             let start = imagePoint(value.startLocation, scale: scale, origin: origin)
             let current = imagePoint(value.location, scale: scale, origin: origin)
@@ -345,6 +392,74 @@ struct EditorView: View {
             document.endStroke()
         }
         panDragStart = nil
+        cropDrag = nil
+    }
+
+    private func updateCropDrag(_ value: DragGesture.Value, scale: CGFloat, origin: CGPoint) {
+        let imageSize = document.pixelSize
+        let start = imagePoint(value.startLocation, scale: scale, origin: origin)
+        let current = imagePoint(value.location, scale: scale, origin: origin)
+        if cropDrag == nil {
+            if let rect = cropRect {
+                let viewR = viewRect(for: rect, scale: scale, origin: origin)
+                if let handle = cropHandle(at: value.startLocation, in: viewR) {
+                    cropDrag = .resizing(handle: handle, initial: rect, start: start)
+                } else if viewR.contains(value.startLocation) {
+                    cropDrag = .moving(initial: rect, start: start)
+                } else {
+                    cropDrag = .creating
+                }
+            } else {
+                cropDrag = .creating
+            }
+        }
+        switch cropDrag {
+        case .creating:
+            cropRect = CGRect(x: min(start.x, current.x), y: min(start.y, current.y),
+                              width: abs(current.x - start.x), height: abs(current.y - start.y))
+        case let .moving(initial, dragStart):
+            let dx = min(max(current.x - dragStart.x, -initial.minX), imageSize.width - initial.maxX)
+            let dy = min(max(current.y - dragStart.y, -initial.minY), imageSize.height - initial.maxY)
+            cropRect = initial.offsetBy(dx: dx, dy: dy)
+        case let .resizing(handle, initial, dragStart):
+            let dx = current.x - dragStart.x
+            let dy = current.y - dragStart.y
+            var left = initial.minX, right = initial.maxX
+            var top = initial.minY, bottom = initial.maxY
+            switch handle {
+            case .topLeft: left += dx; top += dy
+            case .top: top += dy
+            case .topRight: right += dx; top += dy
+            case .right: right += dx
+            case .bottomRight: right += dx; bottom += dy
+            case .bottom: bottom += dy
+            case .bottomLeft: left += dx; bottom += dy
+            case .left: left += dx
+            }
+            left = min(max(left, 0), imageSize.width)
+            right = min(max(right, 0), imageSize.width)
+            top = min(max(top, 0), imageSize.height)
+            bottom = min(max(bottom, 0), imageSize.height)
+            cropRect = CGRect(x: min(left, right), y: min(top, bottom),
+                              width: abs(right - left), height: abs(bottom - top))
+        case nil:
+            break
+        }
+    }
+
+    private func cropHandle(at point: CGPoint, in viewRect: CGRect) -> CropHandle? {
+        let hitRadius: CGFloat = 9
+        var best: (handle: CropHandle, distance: CGFloat)?
+        for item in cropHandlePoints(for: viewRect) {
+            let distance = hypot(point.x - item.point.x, point.y - item.point.y)
+            guard distance <= hitRadius else { continue }
+            if let current = best {
+                if distance < current.distance { best = (item.handle, distance) }
+            } else {
+                best = (item.handle, distance)
+            }
+        }
+        return best?.handle
     }
 
     private func imagePoint(_ point: CGPoint, scale: CGFloat, origin: CGPoint) -> CGPoint {
@@ -444,12 +559,14 @@ struct EditorView: View {
     private func applyCrop() {
         if let cropRect, document.crop(to: cropRect) {
             self.cropRect = nil
+            cropDrag = nil
             tool = .none
         }
     }
 
     private func cancelCrop() {
         cropRect = nil
+        cropDrag = nil
         tool = .none
     }
 

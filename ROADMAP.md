@@ -9,7 +9,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-03 — Global Shortcuts and Capture Modes | Core modes accepted by owner; remaining regression checks |
 | FRAME-04 — Editor Foundation | Implemented candidate; owner verification pending |
 | FRAME-05 — Clipboard and Export | Clipboard accepted; PNG export candidate pending macOS verification |
-| FRAME-06 — Crop Tool | Early candidate in preview window; owner verification pending |
+| FRAME-06 — Crop Tool | Implemented candidate; owner verification pending |
 | FRAME-07 — Pen, Eraser and History | Early candidate (pen, eraser, Cmd+Z; no redo); owner verification pending |
 | FRAME-08 — Settings and Background Experience | Early menu-bar visibility slice; verification pending |
 | FRAME-09 — Quality and Release | Pending |
@@ -45,7 +45,7 @@ Owner confirmed Debug build with local Apple Development signing, region geometr
 - Escape cancels capture.
 
 ### FRAME-04 — Editor Foundation
-Owner requested the native translucent backdrop and Liquid Glass image workspace before the remaining editor foundation work. Candidate pending build and visual verification. Independent sessions and zoom are not implemented by this slice.
+Candidate implemented (2026-12-21); owner verification pending. Each capture now creates an independent editor panel with its own document, tool and history state; closing a window removes and releases that session. Image viewport adds wheel and pinch zoom around the image centre, drag-to-pan when no tool is active, 100% physical-pixel toggle by double-click, Fit reset, and Cmd+W/Esc close handling. Debug build succeeded. Interactive zoom, pan, multi-window and resource-release checks remain for the owner.
 - Each screenshot opens independently without closing previous windows.
 - Zoom preserves original resolution.
 - Closing one window does not affect others.

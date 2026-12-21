@@ -60,14 +60,19 @@ final class EditorDocument: ObservableObject {
 
     // MARK: Crop
 
-    /// Integral pixel rectangle inside the image, or nil when too small to be a selection.
+    /// Integral pixel rectangle inside the image, or nil when the selection is empty.
+    /// Edges are rounded outward so every touched source pixel is kept; callers
+    /// display these dimensions as the exact crop output size.
     func validCropRect(from rect: CGRect) -> CGRect? {
-        let bounds = CGRect(origin: .zero, size: pixelSize)
-        let clipped = rect.standardized.intersection(bounds)
-        guard !clipped.isNull else { return nil }
-        let integral = CGRect(x: clipped.minX.rounded(), y: clipped.minY.rounded(),
-                              width: clipped.width.rounded(), height: clipped.height.rounded())
-        guard integral.width >= 4, integral.height >= 4 else { return nil }
+        let width = pixelSize.width, height = pixelSize.height
+        let clipped = rect.standardized.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { return nil }
+        let left = min(max(floor(clipped.minX), 0), width)
+        let top = min(max(floor(clipped.minY), 0), height)
+        let right = min(max(ceil(clipped.maxX), 0), width)
+        let bottom = min(max(ceil(clipped.maxY), 0), height)
+        let integral = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        guard integral.width >= 1, integral.height >= 1 else { return nil }
         return integral
     }
 
