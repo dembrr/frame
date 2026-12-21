@@ -12,7 +12,7 @@ Implementation and owner acceptance are separate gates. SPEC.md section 25 is au
 | FRAME-06 — Crop Tool | Implemented candidate; owner verification pending |
 | FRAME-07 — Pen, Eraser and History | Implemented candidate; owner verification pending |
 | FRAME-08 — Settings and Background Experience | Implemented candidate; owner verification pending |
-| FRAME-09 — Quality and Release | Pending |
+| FRAME-09 — Quality and Release | Candidate implemented; owner acceptance pending |
 
 ## Acceptance gates
 
@@ -96,6 +96,7 @@ Candidate implemented (2026-12-21); owner verification pending. Settings now has
 - No duplicate app instances.
 
 ### FRAME-09 — Quality and Release
+Candidate implemented (2026-12-21); owner acceptance pending. Debug and Release builds succeeded, `codesign --verify` passed for the local Release product, and all five automated check suites passed (region geometry, file writer, editor document, settings, clipboard PNG alpha). Release bundle verified as `dev.dembr.frame`, version `0.1.0`, `LSUIElement` true. Automated coverage was extended for independent editor sessions, transparent-pixel preservation and settings migration/shortcut serialization. See [FRAME-09 validation](docs/FRAME-09-validation.md) for check commands, the full manual checklist and known limitations. GUI, Launch at Login, shortcut-recording and performance checks remain for the owner; an existing Frame instance was left untouched during this session.
 - All required features work.
 - No known critical defects.
 - Stable daily use without unnecessary background load.

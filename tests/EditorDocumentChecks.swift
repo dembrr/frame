@@ -16,6 +16,19 @@ private func makeImage(width: Int, height: Int) -> CGImage {
                    provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
 }
 
+private func makeAlphaImage() -> CGImage {
+    // 20x20 transparent image with one opaque green pixel at (5, 5).
+    var bytes = [UInt8](repeating: 0, count: 20 * 20 * 4)
+    let offset = (5 * 20 + 5) * 4
+    bytes[offset + 1] = 255
+    bytes[offset + 3] = 255
+    let provider = CGDataProvider(data: Data(bytes) as CFData)!
+    return CGImage(width: 20, height: 20, bitsPerComponent: 8, bitsPerPixel: 32,
+                   bytesPerRow: 20 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+}
+
 private func pixel(_ image: CGImage, x: Int, y: Int) -> (r: Int, g: Int, b: Int, a: Int) {
     let one = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))!
     let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -127,6 +140,32 @@ enum EditorDocumentChecks {
         precondition(isWhite(pixel(eraserDoc.renderedImage(), x: 30, y: 20)))
         precondition(isRed(pixel(eraserDoc.renderedImage(), x: 12, y: 20)))
         precondition(isRed(pixel(eraserDoc.renderedImage(), x: 48, y: 20)))
+
+        // Editor sessions keep independent documents, crop state and history.
+        let sessionA = EditorDocument(image: makeImage(width: 30, height: 20))
+        let sessionB = EditorDocument(image: makeImage(width: 30, height: 20))
+        sessionA.beginStroke(EditorStroke(points: [CGPoint(x: 8, y: 8), CGPoint(x: 22, y: 8)],
+                                          color: red, width: 4, isEraser: false))
+        sessionA.endStroke()
+        precondition(sessionA.crop(to: CGRect(x: 5, y: 5, width: 10, height: 10)))
+        precondition(sessionA.pixelSize == CGSize(width: 10, height: 10))
+        precondition(sessionB.pixelSize == CGSize(width: 30, height: 20))
+        precondition(isWhite(pixel(sessionB.renderedImage(), x: 8, y: 8)))
+        precondition(!sessionB.canUndo && !sessionB.canRedo)
+
+        // Annotation rendering preserves transparency of the original image.
+        let alphaDoc = EditorDocument(image: makeAlphaImage())
+        let clear = pixel(alphaDoc.renderedImage(), x: 0, y: 0)
+        precondition(clear.a == 0)
+        alphaDoc.beginStroke(EditorStroke(points: [CGPoint(x: 15, y: 15), CGPoint(x: 18, y: 15)],
+                                          color: red, width: 2, isEraser: false))
+        alphaDoc.endStroke()
+        let stillClear = pixel(alphaDoc.renderedImage(), x: 0, y: 0)
+        precondition(stillClear.a == 0)
+        let opaque = pixel(alphaDoc.renderedImage(), x: 5, y: 5)
+        precondition(opaque.g == 255 && opaque.a == 255)
+        let annotated = pixel(alphaDoc.renderedImage(), x: 15, y: 15)
+        precondition(annotated.r > 200 && annotated.a > 200)
 
         print("Editor document checks passed")
     }
