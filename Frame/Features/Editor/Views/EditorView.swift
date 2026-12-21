@@ -1,0 +1,568 @@
+import AppKit
+import CoreGraphics
+import SwiftUI
+
+enum EditorTool: Equatable {
+    case none, pen, eraser, crop
+}
+
+@MainActor
+struct EditorView: View {
+    let autoCopySucceeded: Bool
+    let hasNativeWindowShadow: Bool
+    let onCopy: (CGImage) -> Bool
+    let onSaved: (URL) -> Void
+    let onClose: () -> Void
+
+    @StateObject private var document: EditorDocument
+    @AppStorage(FramePreferenceKeys.saveDirectory) private var savedPath = ""
+    @State private var copyFailed = false
+    @State private var saveError: String?
+    @State private var writtenFile: URL?
+    @State private var tool: EditorTool = .none
+    @State private var penColor: Color = .red
+    @State private var penWidth: Double = 8
+    @State private var eraserWidth: Double = 28
+    @State private var cropRect: CGRect?
+    @State private var isDrawing = false
+    @State private var zoom: CGFloat = 1
+    @State private var panOffset: CGSize = .zero
+    @State private var panDragStart: CGSize?
+    @State private var canvasSize: CGSize = .zero
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    private static let swatches: [Color] = [.black, .white, .red, .yellow, .green, .blue]
+    private static let canvasInset: CGFloat = 12
+    private static let minZoomRatio: CGFloat = 0.5
+    private static let maxZoomRatio: CGFloat = 16
+
+    init(image: CGImage, autoCopySucceeded: Bool, hasNativeWindowShadow: Bool,
+         onCopy: @escaping (CGImage) -> Bool, onSaved: @escaping (URL) -> Void,
+         onClose: @escaping () -> Void) {
+        _document = StateObject(wrappedValue: EditorDocument(image: image))
+        self.autoCopySucceeded = autoCopySucceeded
+        self.hasNativeWindowShadow = hasNativeWindowShadow
+        self.onCopy = onCopy
+        self.onSaved = onSaved
+        self.onClose = onClose
+    }
+
+    private var isCropping: Bool { tool == .crop }
+    private var screenScale: CGFloat { max(displayScale, 1) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if isCropping { cropBar } else { mainBar }
+            if tool == .pen || tool == .eraser { optionsBar }
+            if let saveError {
+                Text(saveError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+            if copyFailed || !autoCopySucceeded {
+                Text("Could not copy the screenshot. Try Copy again.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            canvas
+            statusBar
+        }
+        .padding(12)
+        .frame(minWidth: 380, minHeight: 200)
+        .background {
+            if reduceTransparency {
+                Color(nsColor: .windowBackgroundColor)
+                    .allowsHitTesting(false)
+            } else {
+                ZStack {
+                    PreviewBackdrop()
+                    // Use the default regular glass appearance; macOS owns the
+                    // tint and transparency preference. No app-specific opacity.
+                    Color.clear
+                        .glassEffect(.regular, in: Rectangle())
+                    // Neutral mid-tone so both pale and dark screenshots keep visible edges.
+                    Color(white: colorScheme == .dark ? 0.42 : 0.55)
+                        .opacity(0.5)
+                    // Crop mode shifts the window tone slightly.
+                    Color.indigo.opacity(isCropping ? 0.22 : 0)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .background {
+            ZoomEventMonitor(onScroll: handleScroll, onMagnify: handleMagnify)
+                .frame(width: 0, height: 0)
+        }
+        .background {
+            // Hidden command handlers keep standard macOS shortcuts working
+            // without adding visible controls.
+            Button("Close") { onClose() }
+                .keyboardShortcut("w", modifiers: .command)
+                .buttonStyle(.plain)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .onExitCommand {
+            if isCropping { cancelCrop() } else { onClose() }
+        }
+        .animation(.easeInOut(duration: 0.2), value: isCropping)
+        .onChange(of: document.revision) { _, _ in writtenFile = nil }
+    }
+
+    // MARK: Bars
+
+    private var mainBar: some View {
+        HStack(spacing: 8) {
+            SaveFolderPicker()
+                .frame(maxWidth: 200, alignment: .leading)
+            Spacer()
+            toolButton(.crop, "Crop", "crop")
+            toolButton(.pen, "Pen", "pencil.tip")
+            toolButton(.eraser, "Eraser", "eraser")
+            Button { document.undo() } label: {
+                Label("Undo", systemImage: "arrow.uturn.backward")
+            }
+            .labelStyle(.iconOnly)
+            .keyboardShortcut("z", modifiers: .command)
+            .disabled(!document.canUndo)
+            .help("Undo last stroke, erase or crop (⌘Z)")
+            Divider().frame(height: 18)
+            Button {
+                if !onCopy(document.renderedImage()) { copyFailed = true }
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            .keyboardShortcut("c", modifiers: .command)
+            .help("Copy screenshot and close (⌘C)")
+            Button {
+                save()
+            } label: {
+                Label("Save", systemImage: "square.and.arrow.down")
+            }
+            .keyboardShortcut("s", modifiers: .command)
+            .help("Save PNG, copy and close (⌘S)")
+        }
+    }
+
+    private var cropBar: some View {
+        HStack(spacing: 8) {
+            Text(cropRect == nil ? "Drag on the image to select the area to keep" : "Drag again to change the selection")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancel") { cancelCrop() }
+                .help("Leave Crop without changes (Esc)")
+            Button("OK") { applyCrop() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(cropRect.flatMap { document.validCropRect(from: $0) } == nil)
+                .help("Crop to the selection (Enter)")
+        }
+    }
+
+    private var optionsBar: some View {
+        HStack(spacing: 8) {
+            if tool == .pen {
+                ForEach(Array(Self.swatches.enumerated()), id: \.offset) { _, color in
+                    Button { penColor = color } label: {
+                        Circle().fill(color)
+                            .frame(width: 18, height: 18)
+                            .overlay(Circle().strokeBorder(Color.gray.opacity(0.7), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: isSelected(color) ? 2.5 : 0).padding(-3))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Pen color")
+                }
+                ColorPicker("Custom color", selection: $penColor, supportsOpacity: false)
+                    .labelsHidden()
+                    .help("Choose another color")
+            }
+            Spacer()
+            Text(tool == .pen ? "Pen" : "Eraser").font(.caption).foregroundStyle(.secondary)
+            Slider(value: tool == .pen ? $penWidth : $eraserWidth, in: tool == .pen ? 2...48 : 4...120)
+                .frame(width: 140)
+                .help("Thickness for the next stroke")
+            Text("\(Int(tool == .pen ? penWidth : eraserWidth)) px")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+        }
+        .frame(height: 26) // keeps the canvas from jumping when switching Pen and Eraser
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 10) {
+            Text("\(document.display.width) × \(document.display.height) px")
+                .accessibilityLabel("Image dimensions")
+            if isZoomed {
+                Button("Fit") { resetZoom() }
+                    .controlSize(.small)
+                    .help("Fit image to window")
+            }
+            Text("\(zoomPercent)%")
+                .accessibilityLabel("Zoom level")
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+
+    private func isSelected(_ color: Color) -> Bool {
+        NSColor(color).usingColorSpace(.sRGB) == NSColor(penColor).usingColorSpace(.sRGB)
+    }
+
+    private func toolButton(_ target: EditorTool, _ title: String, _ symbol: String) -> some View {
+        Button {
+            tool = tool == target ? .none : target
+            cropRect = nil
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .tint(tool == target ? .accentColor : nil)
+        .help(title)
+    }
+
+    // MARK: Canvas
+
+    private var canvas: some View {
+        GeometryReader { proxy in
+            let size = document.pixelSize
+            let fit = fitScale(for: proxy.size)
+            let scale = fit * zoom
+            let scaled = CGSize(width: size.width * scale, height: size.height * scale)
+            let origin = CGPoint(x: (proxy.size.width - scaled.width) / 2 + panOffset.width,
+                                 y: (proxy.size.height - scaled.height) / 2 + panOffset.height)
+            ZStack {
+                Image(decorative: document.display, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: scaled.width, height: scaled.height)
+                    // Window captures already carry their native shadow in the image.
+                    // Never stack a second shadow over their alpha channel.
+                    .shadow(color: .black.opacity(hasNativeWindowShadow ? 0 : 0.6), radius: 12, x: 0, y: 5)
+                    .overlay {
+                        if !hasNativeWindowShadow {
+                            Rectangle()
+                                .strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
+                                .padding(-1)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .position(x: origin.x + scaled.width / 2, y: origin.y + scaled.height / 2)
+                if isCropping, let cropRect {
+                    cropOverlay(cropRect, scale: scale, origin: origin, imageSize: size)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(drag(scale: scale, origin: origin, canvasSize: proxy.size))
+            .onTapGesture(count: 2) { toggleFitAndActualSize() }
+            .onHover { inside in
+                if !inside {
+                    NSCursor.arrow.set()
+                } else if tool != .none {
+                    NSCursor.crosshair.set()
+                } else if isZoomed {
+                    NSCursor.openHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
+            }
+            .onAppear { canvasSize = proxy.size }
+            .onChange(of: proxy.size) { _, newSize in
+                canvasSize = newSize
+                panOffset = clampedPan(panOffset, canvas: newSize, scaled: scaledSize(for: newSize))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func cropOverlay(_ rect: CGRect, scale: CGFloat, origin: CGPoint, imageSize: CGSize) -> some View {
+        let r = CGRect(x: origin.x + rect.minX * scale, y: origin.y + rect.minY * scale,
+                       width: rect.width * scale, height: rect.height * scale)
+        let imageFrame = CGRect(origin: origin, size: CGSize(width: imageSize.width * scale,
+                                                             height: imageSize.height * scale))
+        return ZStack {
+            Path { path in
+                path.addRect(imageFrame)
+                path.addRect(r)
+            }
+            .fill(Color.black.opacity(0.3), style: FillStyle(eoFill: true))
+            Rectangle()
+                .strokeBorder(Color.white, lineWidth: 1.5)
+                .frame(width: max(r.width, 1), height: max(r.height, 1))
+                .position(x: r.midX, y: r.midY)
+                .shadow(color: .black.opacity(0.6), radius: 1)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func drag(scale: CGFloat, origin: CGPoint, canvasSize: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .local)
+            .onChanged { value in
+                dragChanged(value, scale: scale, origin: origin, canvasSize: canvasSize)
+            }
+            .onEnded { _ in dragEnded() }
+    }
+
+    private func dragChanged(_ value: DragGesture.Value, scale: CGFloat, origin: CGPoint, canvasSize: CGSize) {
+        switch tool {
+        case .none:
+            if panDragStart == nil { panDragStart = panOffset }
+            let start = panDragStart ?? .zero
+            let proposed = CGSize(width: start.width + value.translation.width,
+                                  height: start.height + value.translation.height)
+            panOffset = clampedPan(proposed, canvas: canvasSize, scaled: scaledSize(for: canvasSize))
+        case .crop:
+            let start = imagePoint(value.startLocation, scale: scale, origin: origin)
+            let current = imagePoint(value.location, scale: scale, origin: origin)
+            cropRect = CGRect(x: min(start.x, current.x), y: min(start.y, current.y),
+                              width: abs(current.x - start.x), height: abs(current.y - start.y))
+        case .pen, .eraser:
+            let start = imagePoint(value.startLocation, scale: scale, origin: origin)
+            let current = imagePoint(value.location, scale: scale, origin: origin)
+            if !isDrawing {
+                isDrawing = true
+                let eraser = tool == .eraser
+                document.beginStroke(EditorStroke(
+                    points: [start],
+                    color: eraser ? CGColor(gray: 0, alpha: 1) : (NSColor(penColor).usingColorSpace(.sRGB)?.cgColor ?? CGColor(red: 1, green: 0, blue: 0, alpha: 1)),
+                    width: eraser ? eraserWidth : penWidth,
+                    isEraser: eraser))
+            }
+            document.extendStroke(to: current)
+        }
+    }
+
+    private func dragEnded() {
+        if isDrawing {
+            isDrawing = false
+            document.endStroke()
+        }
+        panDragStart = nil
+    }
+
+    private func imagePoint(_ point: CGPoint, scale: CGFloat, origin: CGPoint) -> CGPoint {
+        let size = document.pixelSize
+        let safeScale = max(scale, 0.0001)
+        let x = (point.x - origin.x) / safeScale
+        let y = (point.y - origin.y) / safeScale
+        return CGPoint(x: min(max(x, 0), size.width), y: min(max(y, 0), size.height))
+    }
+
+    // MARK: Zoom / Pan
+
+    private func fitScale(for canvas: CGSize) -> CGFloat {
+        let size = document.pixelSize
+        let availableWidth = max(canvas.width - Self.canvasInset * 2, 1)
+        let availableHeight = max(canvas.height - Self.canvasInset * 2, 1)
+        return min(availableWidth / max(size.width, 1), availableHeight / max(size.height, 1))
+    }
+
+    private func scaledSize(for canvas: CGSize) -> CGSize {
+        let size = document.pixelSize
+        let scale = fitScale(for: canvas) * zoom
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
+
+    private func clampedPan(_ proposed: CGSize, canvas: CGSize, scaled: CGSize) -> CGSize {
+        let limitX = max(0, (scaled.width - canvas.width) / 2)
+        let limitY = max(0, (scaled.height - canvas.height) / 2)
+        return CGSize(width: min(max(proposed.width, -limitX), limitX),
+                      height: min(max(proposed.height, -limitY), limitY))
+    }
+
+    private func zoomLimits(for canvas: CGSize) -> ClosedRange<CGFloat> {
+        let fit = fitScale(for: canvas)
+        let actual = (1 / screenScale) / max(fit, 0.0001)
+        let lower = min(1, actual) * Self.minZoomRatio
+        let upper = max(1, actual) * Self.maxZoomRatio
+        return lower...upper
+    }
+
+    private func clampZoom(_ value: CGFloat, canvas: CGSize) -> CGFloat {
+        let limits = zoomLimits(for: canvas)
+        return min(max(value, limits.lowerBound), limits.upperBound)
+    }
+
+    private func handleScroll(_ delta: CGFloat, precise: Bool) {
+        guard canvasSize.width > 0, canvasSize.height > 0, delta != 0 else { return }
+        let factor = exp(delta * (precise ? 0.01 : 0.08))
+        zoom(by: factor)
+    }
+
+    private func handleMagnify(_ magnification: CGFloat) {
+        zoom(by: 1 + magnification)
+    }
+
+    private func zoom(by factor: CGFloat) {
+        guard canvasSize.width > 0, canvasSize.height > 0, factor.isFinite, factor > 0 else { return }
+        let newZoom = clampZoom(zoom * factor, canvas: canvasSize)
+        if abs(newZoom - 1) < 0.001 {
+            zoom = 1
+            panOffset = .zero
+        } else {
+            zoom = newZoom
+            panOffset = clampedPan(panOffset, canvas: canvasSize, scaled: scaledSize(for: canvasSize))
+        }
+    }
+
+    private func toggleFitAndActualSize() {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return }
+        let fit = fitScale(for: canvasSize)
+        let actual = (1 / screenScale) / max(fit, 0.0001)
+        if abs(zoom - actual) < 0.005 {
+            zoom = 1
+        } else {
+            zoom = clampZoom(actual, canvas: canvasSize)
+        }
+        panOffset = .zero
+    }
+
+    private func resetZoom() {
+        zoom = 1
+        panOffset = .zero
+    }
+
+    private var isZoomed: Bool {
+        abs(zoom - 1) > 0.005 || abs(panOffset.width) > 0.5 || abs(panOffset.height) > 0.5
+    }
+
+    private var zoomPercent: Int {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return Int((zoom * 100).rounded()) }
+        let scale = fitScale(for: canvasSize) * zoom
+        return Int((scale * screenScale * 100).rounded())
+    }
+
+    // MARK: Actions
+
+    private func applyCrop() {
+        if let cropRect, document.crop(to: cropRect) {
+            self.cropRect = nil
+            tool = .none
+        }
+    }
+
+    private func cancelCrop() {
+        cropRect = nil
+        tool = .none
+    }
+
+    private func save() {
+        saveError = nil
+        let image = document.renderedImage()
+        let directory = ScreenshotFileWriter.directory(for: savedPath)
+        guard let png = ScreenshotClipboard.pngData(for: image) else {
+            saveError = "Could not encode the screenshot as PNG."
+            return
+        }
+        do {
+            // A retry after a clipboard failure must not duplicate an already saved file.
+            let url: URL
+            if let writtenFile,
+               writtenFile.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+               FileManager.default.fileExists(atPath: writtenFile.path) {
+                url = writtenFile
+            } else {
+                url = try ScreenshotFileWriter.writePNG(
+                    png, to: directory,
+                    createDefaultDirectory: directory.standardizedFileURL == ScreenshotFileWriter.defaultDirectory.standardizedFileURL
+                )
+                writtenFile = url
+            }
+            guard ScreenshotClipboard.copy(image, pngData: png) else {
+                saveError = "PNG saved as \(url.lastPathComponent), but clipboard copy failed. Try Save again."
+                return
+            }
+            onSaved(url)
+        } catch {
+            saveError = "Could not save to \(directory.path): \(error.localizedDescription)"
+        }
+    }
+}
+
+// The translucent window backing samples the actual desktop, not the screenshot.
+// System materials respect the appearance and accessibility settings of macOS.
+private struct PreviewBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+// Local event monitor only receives scroll-wheel and pinch events for its own
+// editor window; it is removed when the editor view leaves the window.
+private struct ZoomEventMonitor: NSViewRepresentable {
+    var onScroll: (CGFloat, Bool) -> Void
+    var onMagnify: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onScroll: onScroll, onMagnify: onMagnify)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        context.coordinator.view = view
+        context.coordinator.install()
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.view = nsView
+        context.coordinator.onScroll = onScroll
+        context.coordinator.onMagnify = onMagnify
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.remove()
+    }
+
+    @MainActor
+    final class Coordinator {
+        weak var view: NSView?
+        var onScroll: (CGFloat, Bool) -> Void
+        var onMagnify: (CGFloat) -> Void
+        private var monitor: Any?
+
+        init(onScroll: @escaping (CGFloat, Bool) -> Void, onMagnify: @escaping (CGFloat) -> Void) {
+            self.onScroll = onScroll
+            self.onMagnify = onMagnify
+        }
+
+        func install() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] event in
+                guard let self, let window = self.view?.window, event.window === window else { return event }
+                switch event.type {
+                case .scrollWheel:
+                    let delta = event.scrollingDeltaY
+                    if delta != 0 { self.onScroll(delta, event.hasPreciseScrollingDeltas) }
+                    return nil
+                case .magnify:
+                    let magnification = event.magnification
+                    if magnification != 0 { self.onMagnify(magnification) }
+                    return nil
+                default:
+                    return event
+                }
+            }
+        }
+
+        func remove() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+        }
+    }
+}
