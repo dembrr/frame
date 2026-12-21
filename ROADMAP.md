@@ -45,7 +45,7 @@ Owner confirmed Debug build with local Apple Development signing, region geometr
 - Escape cancels capture.
 
 ### FRAME-04 — Editor Foundation
-Candidate implemented (2026-12-21); owner verification pending. Each capture now creates an independent editor panel with its own document, tool and history state; closing a window removes and releases that session. The editor window background uses an opaque PNG-style transparency checkerboard adapted to light and dark appearance (owner-requested). Image viewport adds wheel and pinch zoom around the image centre, drag-to-pan when no tool is active, 100% physical-pixel toggle by double-click, Fit reset, and Cmd+W/Esc close handling. Debug build succeeded. Interactive zoom, pan, multi-window and resource-release checks remain for the owner.
+Candidate implemented (2026-12-21); owner verification pending. Each capture now creates an independent editor panel with its own document, tool and history state; closing a window removes and releases that session. The editor window background uses an opaque 8 pt PNG-style transparency checkerboard adapted to light and dark appearance, with filled, bordered high-contrast toolbar and crop controls (owner-requested). Image viewport adds wheel and pinch zoom around the image centre, drag-to-pan when no tool is active, 100% physical-pixel toggle by double-click, Fit reset, and Cmd+W/Esc close handling. Debug build succeeded. Interactive zoom, pan, multi-window and resource-release checks remain for the owner.
 - Each screenshot opens independently without closing previous windows.
 - Zoom preserves original resolution.
 - Closing one window does not affect others.

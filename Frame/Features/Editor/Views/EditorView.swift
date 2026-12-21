@@ -73,6 +73,7 @@ struct EditorView: View {
         self.onClose = onClose
     }
 
+    private var isDark: Bool { colorScheme == .dark }
     private var isCropping: Bool { tool == .crop }
     private var screenScale: CGFloat { max(displayScale, 1) }
 
@@ -97,7 +98,7 @@ struct EditorView: View {
         .padding(12)
         .frame(minWidth: 380, minHeight: 200)
         .background {
-            CheckerboardBackground(dark: colorScheme == .dark)
+            CheckerboardBackground(dark: isDark)
                 .allowsHitTesting(false)
         }
         .background {
@@ -126,6 +127,7 @@ struct EditorView: View {
     private var mainBar: some View {
         HStack(spacing: 8) {
             SaveFolderPicker()
+                .buttonStyle(ContrastButtonStyle(dark: isDark))
                 .frame(maxWidth: 200, alignment: .leading)
             Spacer()
             toolButton(.crop, "Crop", "crop")
@@ -135,6 +137,7 @@ struct EditorView: View {
                 Label("Undo", systemImage: "arrow.uturn.backward")
             }
             .labelStyle(.iconOnly)
+            .buttonStyle(ContrastButtonStyle(dark: isDark))
             .keyboardShortcut("z", modifiers: .command)
             .disabled(!document.canUndo)
             .help("Undo last stroke, erase or crop (⌘Z)")
@@ -142,6 +145,7 @@ struct EditorView: View {
                 Label("Redo", systemImage: "arrow.uturn.forward")
             }
             .labelStyle(.iconOnly)
+            .buttonStyle(ContrastButtonStyle(dark: isDark))
             .keyboardShortcut("z", modifiers: [.command, .shift])
             .disabled(!document.canRedo)
             .help("Redo last undone change (⇧⌘Z)")
@@ -151,6 +155,7 @@ struct EditorView: View {
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
+            .buttonStyle(ContrastButtonStyle(accent: true, dark: isDark))
             .keyboardShortcut("c", modifiers: .command)
             .help("Copy screenshot and close (⌘C)")
             Button {
@@ -158,6 +163,7 @@ struct EditorView: View {
             } label: {
                 Label("Save", systemImage: "square.and.arrow.down")
             }
+            .buttonStyle(ContrastButtonStyle(accent: true, dark: isDark))
             .keyboardShortcut("s", modifiers: .command)
             .help("Save PNG, copy and close (⌘S)")
         }
@@ -167,11 +173,13 @@ struct EditorView: View {
         HStack(spacing: 8) {
             Text(cropRect == nil ? "Drag on the image to select the area to keep" : "Drag inside to move, or drag a handle to resize")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
             Spacer()
             Button("Cancel") { cancelCrop() }
+                .buttonStyle(ContrastButtonStyle(dark: isDark))
                 .help("Leave Crop without changes (Esc)")
             Button("OK") { applyCrop() }
+                .buttonStyle(ContrastButtonStyle(accent: true, dark: isDark))
                 .keyboardShortcut(.defaultAction)
                 .disabled(cropRect.flatMap { document.validCropRect(from: $0) } == nil)
                 .help("Crop to the selection (Enter)")
@@ -185,10 +193,11 @@ struct EditorView: View {
                     Button { penColorHex = PenColorCodec.hex(from: color) } label: {
                         Circle().fill(color)
                             .frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(Color.gray.opacity(0.7), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.8), lineWidth: 1))
                             .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: isSelected(color) ? 2.5 : 0).padding(-3))
                     }
                     .buttonStyle(.plain)
+                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
                     .accessibilityLabel("Pen color")
                 }
                 ColorPicker("Custom color", selection: penColorBinding, supportsOpacity: false)
@@ -214,7 +223,7 @@ struct EditorView: View {
                 .accessibilityLabel("Image dimensions")
             if isZoomed {
                 Button("Fit") { resetZoom() }
-                    .controlSize(.small)
+                    .buttonStyle(ContrastButtonStyle(dark: isDark))
                     .help("Fit image to window")
             }
             Text("\(zoomPercent)%")
@@ -245,8 +254,7 @@ struct EditorView: View {
             Label(title, systemImage: symbol)
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .tint(tool == target ? .accentColor : nil)
+        .buttonStyle(ContrastButtonStyle(accent: tool == target, dark: isDark))
         .help(title)
     }
 
@@ -634,13 +642,39 @@ struct EditorView: View {
     }
 }
 
+// Opaque, high-contrast controls so every button stays legible over the checkerboard.
+private struct ContrastButtonStyle: ButtonStyle {
+    var accent = false
+    var dark: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill = accent ? Color.accentColor : (dark ? Color(white: 0.14) : Color(white: 1.0))
+        let foreground = accent ? Color.white : (dark ? Color.white : Color(white: 0.10))
+        let border = accent ? Color.white.opacity(0.35) : (dark ? Color.white.opacity(0.65) : Color.black.opacity(0.35))
+        return configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .imageScale(.medium)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 26)
+            .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(border, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(dark ? 0.55 : 0.30), radius: 2, x: 0, y: 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.72 : 1) : 0.45)
+    }
+}
+
 // Opaque PNG-style transparency checkerboard behind the whole editor window.
 private struct CheckerboardBackground: View {
     let dark: Bool
 
     var body: some View {
         Canvas { context, size in
-            let cell: CGFloat = 16
+            let cell: CGFloat = 8
             let base = dark ? Color(white: 0.30) : Color(white: 0.92)
             let alternate = dark ? Color(white: 0.42) : Color(white: 0.80)
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(base))
